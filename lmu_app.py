@@ -32,6 +32,8 @@ from tkinter import ttk, messagebox, filedialog
 import lmu_classes
 import lmu_gamerec
 import lmu_coach
+import copilot_ui
+import brakeassist_ui
 import lmu_results
 import lmu_engineer
 import lmu_fuel
@@ -143,6 +145,8 @@ class LmuApp:
         self.root = root
         self.engineer = lmu_engineer.Engineer()
         self.voice = lmu_engineer.Voice()
+        self.copilot = None
+        self.assist = None
         self.vr_win = None
         self.root.title("LMU Telemetry")
         self.root.geometry("1440x900")
@@ -270,7 +274,11 @@ class LmuApp:
                         variable=self.voice_on, command=self._toggle_voice).pack(side="left",
                                                                                  padx=(0, 8))
         ttk.Button(tools, text="VR panel", command=self.open_vr_panel).pack(side="left",
-                                                                         padx=(0, 12))
+                                                                         padx=(0, 8))
+        ttk.Button(tools, text="Brake co-pilot", command=self.open_copilot).pack(side="left",
+                                                                              padx=(0, 8))
+        ttk.Button(tools, text="Brake assist", command=self.open_assist).pack(side="left",
+                                                                           padx=(0, 12))
         ttk.Label(tools, text="Hz:", style="WMuted.TLabel").pack(side="left")
         self.hz_var = tk.StringVar(value=str(self.settings.get("hz", "30")))
         ttk.Combobox(tools, textvariable=self.hz_var, width=4, state="readonly",
@@ -721,6 +729,16 @@ class LmuApp:
             threading.Thread(target=hello, daemon=True).start()
         else:
             self.voice.stop()
+
+    def open_assist(self):
+        if self.assist is None:
+            self.assist = brakeassist_ui.BrakeAssistWindow(self)
+        self.assist.show()
+
+    def open_copilot(self):
+        if self.copilot is None:
+            self.copilot = copilot_ui.CopilotWindow(self)
+        self.copilot.show()
 
     def open_vr_panel(self):
         if self.vr_win and self.vr_win.winfo_exists():
@@ -1986,6 +2004,8 @@ class LmuApp:
                 "seg_sort": self.chart.seg_sort.get(),
                 "log_visible": self.log_visible,
                 "selected": self.current,
+                "copilot": self.settings.get("copilot", {}),
+                "brakeassist": self.settings.get("brakeassist", {}),
             }
             SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:
@@ -2997,6 +3017,10 @@ class LmuApp:
                 self.rec_proc.wait(timeout=8)
             except Exception:
                 pass
+        if self.copilot:
+            self.copilot.close()
+        if self.assist:
+            self.assist.close()
         self.save_settings()
         self.voice.stop()
         self.root.destroy()

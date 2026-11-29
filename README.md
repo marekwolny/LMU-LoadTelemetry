@@ -423,6 +423,53 @@ If an LMU update changes the structure layout, verify the offsets on a fresh `LM
 - Optionally sending it to the Claude API could be added if you have `ANTHROPIC_API_KEY`;
   by default everything stays local.
 
+## 10b. Brake co-pilot (voice braking points)
+
+Button **Brake co-pilot** in the recording bar. Pick a track (or *auto — follow the game*),
+press **Start co-pilot** and drive: before every braking zone you hear where to brake,
+taken from the fastest valid recorded lap on that track (or your own best lap).
+
+- Callout = braking force + 50 m board + correction: `hard one fifty` (brake at the 150
+  board), `light one fifty late` (~140 m), `medium two hundred early` (~210–220 m).
+  A short beep marks the exact braking point.
+- Distances are measured from the braking point to the corner apex of the reference lap.
+  If they don't match the boards on a track, set **Board offset**.
+- Everything is prepared before driving: braking points, phrases and the voice (rendered
+  once to WAV with Windows speech, cached in `copilot_audio/`). While driving the co-pilot
+  only reads your lap distance and speed from `LMU_Data` and plays the ready sound
+  *(callout length + margin)* seconds before the braking point.
+- Force comes from the brake pedal peak when the lap has dense inputs (your laps, game
+  imports); for online rivals (~5 Hz) from the peak deceleration.
+- Invalid laps (track limits) are never used as the reference.
+- English voice by default; if a Polish voice (pl-PL) is installed in Windows, callouts
+  switch to Polish (`mocno 150`, `lekko 150 późno`).
+- **Preview lap (sound)** plays the reference lap's callouts without the game.
+
+CLI: `python copilot.py --track "Sebring International Raceway" --zones` (list),
+`--simulate` (preview), `--track auto` (live).
+
+## 10c. Brake assist (offline practice only)
+
+Button **Brake assist** in the recording bar. The car brakes like a reference lap at the
+braking zones you choose, so you can feel what the car and the wheel do in a corner
+without trying it 40 times. You keep steering.
+
+- Needs **vJoy** (virtual controller driver, install yourself):
+  [BrunnerInnovation vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases).
+- Reference = a lap with a real brake-pedal trace: your own laps and game imports. Online
+  rivals' pedals are too sparse (~5 Hz) to drive with. Pick the same car class you drive.
+- **Add to my pedal (recommended):** LMU → Controls → Brake: your pedal stays the main
+  binding; add the vJoy axis as the *alternative* brake (use **Test pulse** while assigning).
+  Your pedal always works; the assist only adds.
+- **Merge:** if LMU ignores the alternative binding, bind Brake to vJoy only and click
+  **Detect my brake pedal**; the app sends max(your pedal, assist). Without the app running
+  your brake does nothing in that mode.
+- Choose zones (H1…Hn), strength (%), lookahead (ms). **Check what it would send** shows
+  the brake per zone without the game.
+- Safety: off in online sessions (game mode server/client), in the pits, in replays, below
+  36 km/h and when game data stops; the axis is reset to 0 on stop. Using it online would
+  be a driving aid against fair play.
+
 ## 10a. Export to TinyPedal (reference for the delta and widget)
 
 `to_tinypedal.py` turns the best lap from a recording into a TinyPedal Best Lap file
