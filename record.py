@@ -103,7 +103,43 @@ class SessionWriter:
             json.dump(meta, f, ensure_ascii=False, indent=2)
         print(f"[REC] new file: {self.path}")
 
+    def player_class(self) -> str:
+        """Klasa auta gracza z metadanych (is_player, a online - po nazwie kierowcy)."""
+        vs = self.meta.get("vehicles") or []
+        pv = next((v for v in vs if v.get("is_player")), None)
+        if pv is None and self.meta.get("player"):
+            pv = next((v for v in vs if v.get("driver") == self.meta["player"]), None)
+        return (pv or {}).get("class") or ""
+
+    def setup_matches(self, text: str) -> tuple[bool, str]:
+        """Czy setup jest od auta, ktorym jedziesz. Online gra nie odswieza TempModFile.svm,
+        wiec zostaje w nim setup z poprzedniej jazdy (np. innej klasy)."""
+        cls = self.player_class()
+        m = re.search(r'^VehicleClassSetting="?([^"\r\n]*)', text, re.M)
+        veh = m.group(1) if m else ""
+        if not cls or not veh:
+            return True, veh
+        norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
+        tokens = {norm(t) for t in re.split(r"[\s_]+", veh)} | {norm(veh)}
+        if norm(cls) in tokens:
+            return True, veh
+        # odrzuc tylko, gdy setup wprost nalezy do INNEJ znanej klasy (nieznany format = zapisz)
+        known = {"hypercar", "lmh", "lmdh", "lmp2", "lmp3", "gte", "lmgte", "lmgt3", "gt3"}
+        return not (tokens & known), veh
+
     def add_setup(self, text: str, wall: float, session_et: float) -> None:
+        ok, veh = self.setup_matches(text)
+        if not ok:
+            msg = (f"setup is for '{veh}', but you drive class '{self.player_class()}' "
+                   "(stale TempModFile.svm, e.g. online) - not saved")
+            if self.meta.get("setup_warning") != msg:
+                self.meta["setup_warning"] = msg
+                with open(self.meta_path, "w", encoding="utf-8") as f:
+                    json.dump(self.meta, f, ensure_ascii=False, indent=2)
+                print(f"[REC] WARNING: {msg}")
+            self.last_setup_text = text
+            return
+        self.meta.pop("setup_warning", None)
         n = len(self.setups) + 1
         fname = f"{self.name}.setup{n}.svm"
         with open(os.path.join(self.out_dir, fname), "w", encoding="utf-8") as f:
@@ -156,7 +192,10 @@ CHASSIS_FIELDS = (["wall", "session_et", "car_et", "lap", "lap_dist", "speed", "
                    "abs_active"]
                   + [f"{w}_{k}" for w in WHEELS for k in
                      ("load", "defl", "rh", "grip", "slip", "lat_f", "lon_f", "t_in", "t_mid",
-                      "t_out", "carcass", "press", "brake_t", "camber", "wear")])
+                      "t_out", "carcass", "press", "brake_t", "camber", "wear")]
+                  # predkosc kola (blokady / buksowanie): obroty [rad/s], predkosc wzdluzna
+                  # nad ziemia [m/s], promien statyczny [m], cisnienie hamulca [0-1]
+                  + [f"{w}_{k}" for w in WHEELS for k in ("rot", "lon_gv", "radius", "brake_p")])
 
 
 def chassis_row(t, sc, wall: float) -> list:
@@ -180,6 +219,10 @@ def chassis_row(t, sc, wall: float) -> list:
                 float(w.mGripFract), slip, float(w.mLateralForce), float(w.mLongitudinalForce),
                 t_in, tm, t_out, float(w.mTireCarcassTemperature) - 273.15, float(w.mPressure),
                 float(w.mBrakeTemp) - 273.15, float(w.mCamber), float(w.mWear)]
+    for i in range(4):
+        w = t.mWheel[i]
+        row += [float(w.mRotation), float(w.mLongitudinalGroundVel),
+                int(w.mStaticUndeflectedRadius) / 100.0, float(w.mBrakePressure)]
     return row
 
 
