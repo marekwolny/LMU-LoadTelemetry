@@ -19,6 +19,7 @@ import bisect
 import csv
 import glob
 import gzip
+import lmu_io
 import html as html_lib
 import json
 import math
@@ -37,10 +38,8 @@ SESSION_NAMES = {
 
 # ------------------------------------------------------------------ pomoc
 def open_csv(path: str):
-    if path.endswith(".gz"):
-        return gzip.open(path, "rt", encoding="utf-8", newline="")
-    return open(path, "r", encoding="utf-8", newline="")
-
+    """Recording reader that survives a cut-off .csv.gz (see lmu_io)."""
+    return lmu_io.open_csv(path)
 
 def fnum(s, default=None):
     try:
