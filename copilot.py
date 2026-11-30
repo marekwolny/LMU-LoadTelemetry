@@ -84,16 +84,34 @@ def lap_samples(lap: dict, track_len: float = 0.0):
                 continue
             out.append((d, v, analyze.fnum(row.get("brake"), 0.0) or 0.0,
                         analyze.fnum(row.get("throttle"), 0.0) or 0.0,
-                        analyze.fnum(row.get("car_et"), 0.0) or 0.0))
+                        analyze.fnum(row.get("car_et"), 0.0) or 0.0,
+                        analyze.fnum(row.get("x"), 0.0) or 0.0,
+                        analyze.fnum(row.get("z"), 0.0) or 0.0))
     return out
 
 
-def pick_reference(track: str, driver: str | None = None, log=print):
-    """Fastest valid lap on the track (optionally of one driver)."""
+def scan_cached(track: str):
+    """track_analysis.scan_track with a cache (the scan reads every recording of the track)."""
+    AUDIO.mkdir(exist_ok=True)
+    sig = _signature(track, "scan")
+    cp = AUDIO / f"scan_{track_analysis.track_slug(track)}.json"
+    try:
+        c = json.loads(cp.read_text(encoding="utf-8"))
+        if c.get("sig") == sig:
+            return c["laps"], c["track_len"]
+    except Exception:
+        pass
     files = track_analysis.recording_files(track)
     if not files:
         raise RuntimeError(f"No recordings for track: {track}")
     laps, track_len = track_analysis.scan_track(track, files)
+    cp.write_text(json.dumps({"sig": sig, "laps": laps, "track_len": track_len}), encoding="utf-8")
+    return laps, track_len
+
+
+def pick_reference(track: str, driver: str | None = None, log=print):
+    """Fastest valid lap on the track (optionally of one driver)."""
+    laps, track_len = scan_cached(track)
     if driver:
         low = driver.lower()
         laps = [l for l in laps if low in l["driver"].lower()]
@@ -209,6 +227,192 @@ def find_brake_points(samples, track_len, min_drop_kmh=MIN_DROP_KMH):
     return zones
 
 
+# ------------------------------------------------------------------ selectable laps
+def lap_key(lap: dict) -> str:
+    """Stable id of one lap: recording file, car, lap number, lap start time, driver."""
+    return (f"{Path(lap['file']).name}|{lap['car_id']}|{lap['lap']}|"
+            f"{float(lap['start']):.3f}|{lap['driver']}")
+
+
+def _samples_many(laps, track_len):
+    """lap_samples for many laps, reading every recording only once.
+
+    Returns {lap_key: samples} for valid laps; invalid laps are left out.
+    """
+    by_file = {}
+    for lap in laps:
+        by_file.setdefault(lap["file"], {})[(lap["driver"], lap["car_id"], lap["lap"],
+                                             round(float(lap["start"]), 3))] = lap
+    out = {}
+    for f, want in by_file.items():
+        acc, invalid = {}, set()
+        with analyze.open_csv(f) as fh:
+            for row in csv.DictReader(fh):
+                st = analyze.fnum(row.get("lap_start_et"))
+                if st is None:
+                    continue
+                k = (row.get("driver") or "", row.get("car_id") or row.get("slot") or "",
+                     int(analyze.fnum(row.get("lap"), 0) or 0), round(st, 3))
+                lap = want.get(k)
+                if lap is None:
+                    continue
+                key = lap_key(lap)
+                if key in invalid:
+                    continue
+                if _truthy(row.get("lap_invalid")):
+                    invalid.add(key)
+                    acc.pop(key, None)
+                    continue
+                d = analyze.fnum(row.get("lap_dist"))
+                v = analyze.fnum(row.get("speed"))
+                et = analyze.fnum(row.get("car_et"), 0.0) or 0.0
+                if d is None or v is None:
+                    continue
+                if track_len and et - lap["start"] < 3.0 and d > 0.5 * track_len:
+                    continue
+                acc.setdefault(key, []).append(
+                    (d, v, analyze.fnum(row.get("brake"), 0.0) or 0.0,
+                     analyze.fnum(row.get("throttle"), 0.0) or 0.0, et,
+                     analyze.fnum(row.get("x"), 0.0) or 0.0, analyze.fnum(row.get("z"), 0.0) or 0.0))
+        out.update(acc)
+    return out
+
+
+def _dense_pedal(samples) -> bool:
+    by_t = sorted(samples, key=lambda s: s[4])
+    changes = sum(1 for a, b in zip(by_t, by_t[1:]) if a[2] != b[2])
+    return changes / max(by_t[-1][4] - by_t[0][4], 1.0) > 8
+
+
+def list_laps(track: str, limit=25, per_driver=3, log=print):
+    """Fastest valid laps on the track, anyone's (at most per_driver per driver).
+
+    Each entry: lap fields + key, class, session label, dense (real pedal trace).
+    """
+    AUDIO.mkdir(exist_ok=True)
+    sig = _signature(track, f"laps{limit}/{per_driver}/fill")
+    cp = AUDIO / f"laps_{track_analysis.track_slug(track)}.json"
+    try:
+        c = json.loads(cp.read_text(encoding="utf-8"))
+        if c.get("sig") == sig:
+            return c["laps"], c["track_len"]
+    except Exception:
+        pass
+    laps, track_len = scan_cached(track)
+    laps = sorted(laps, key=lambda l: l["duration"])
+    picked, per, i = [], {}, 0
+    # check validity in rounds: invalid laps drop out and the next ones move up
+    while len(picked) < limit and i < len(laps):
+        batch, bper = [], {}
+        while i < len(laps) and len(batch) < (limit - len(picked)) * 2:
+            lap = laps[i]
+            i += 1
+            n = per.get(lap["driver"], 0) + bper.get(lap["driver"], 0)
+            if n >= per_driver:
+                continue
+            batch.append(lap)
+            bper[lap["driver"]] = bper.get(lap["driver"], 0) + 1
+        if not batch:
+            break
+        got = _samples_many(batch, track_len)
+        for lap in batch:
+            s = got.get(lap_key(lap))
+            if not s or len(s) < 50 or per.get(lap["driver"], 0) >= per_driver:
+                continue
+            try:
+                classes = {v.get("driver", ""): v.get("class", "")
+                           for v in (track_analysis.meta_for(Path(lap["file"])).get("vehicles") or [])}
+            except Exception:
+                classes = {}
+            picked.append({**lap, "key": lap_key(lap), "class": classes.get(lap["driver"], ""),
+                           "session": track_analysis.session_label(lap["file"]),
+                           "dense": _dense_pedal(s)})
+            per[lap["driver"]] = per.get(lap["driver"], 0) + 1
+            if len(picked) >= limit:
+                break
+    # few drivers on this track: fill the list with their further laps
+    if len(picked) < limit:
+        have = {l["key"] for l in picked}
+        rest = [l for l in laps if lap_key(l) not in have][: (limit - len(picked)) * 2]
+        got = _samples_many(rest, track_len) if rest else {}
+        for lap in rest:
+            s = got.get(lap_key(lap))
+            if not s or len(s) < 50:
+                continue
+            try:
+                classes = {v.get("driver", ""): v.get("class", "")
+                           for v in (track_analysis.meta_for(Path(lap["file"])).get("vehicles") or [])}
+            except Exception:
+                classes = {}
+            picked.append({**lap, "key": lap_key(lap), "class": classes.get(lap["driver"], ""),
+                           "session": track_analysis.session_label(lap["file"]),
+                           "dense": _dense_pedal(s)})
+            if len(picked) >= limit:
+                break
+    picked.sort(key=lambda l: l["duration"])
+    cp.write_text(json.dumps({"sig": sig, "laps": picked, "track_len": track_len}), encoding="utf-8")
+    return picked, track_len
+
+
+def _compact(samples, track_len, step=4.0):
+    """Lap samples -> profile every `step` m: [speed km/h], [brake 0-1 or None], [throttle], [x], [z]."""
+    ss = sorted(samples, key=lambda s: s[0])
+    ds = [p[0] for p in ss]
+    n = int(track_len / step) + 1
+    out = {"step": step, "v": [], "b": [], "t": [], "x": [], "z": []}
+    _g, _v, brake = _profile(samples, track_len)
+    dense = brake is not None
+    for i in range(n):
+        d = i * step
+        j = min(max(bisect.bisect_left(ds, d), 1), len(ss) - 1)
+        a, b = ss[j - 1], ss[j]
+        f = (d - a[0]) / (b[0] - a[0]) if b[0] > a[0] else 0.0
+        f = max(0.0, min(1.0, f))
+        lerp = lambda k: a[k] + (b[k] - a[k]) * f
+        out["v"].append(round(lerp(1) * 3.6, 1))
+        out["b"].append(round(lerp(2), 3) if dense else None)
+        out["t"].append(round(lerp(3), 3) if dense else None)
+        if len(a) > 6:
+            out["x"].append(round(lerp(5), 1))
+            out["z"].append(round(lerp(6), 1))
+    return out
+
+
+def session_laps(track: str, player: str, log=print):
+    """The player's best valid lap of every recorded session on the track (newest first)."""
+    if not player:
+        return []
+    AUDIO.mkdir(exist_ok=True)
+    sig = _signature(track, f"sessions|{player}")
+    cp = AUDIO / f"sessions_{track_analysis.track_slug(track)}_{hashlib.sha1(player.encode()).hexdigest()[:6]}.json"
+    try:
+        c = json.loads(cp.read_text(encoding="utf-8"))
+        if c.get("sig") == sig:
+            return c["sessions"]
+    except Exception:
+        pass
+    laps, track_len = scan_cached(track)
+    low = player.lower()
+    mine = sorted((l for l in laps if low in l["driver"].lower()), key=lambda l: l["duration"])
+    by_file = {}
+    for l in mine:
+        by_file.setdefault(l["file"], []).append(l)
+    out = []
+    for f, ls in by_file.items():
+        got = _samples_many(ls[:4], track_len)       # best 4 of the session; first valid wins
+        for l in ls[:4]:
+            smp = got.get(lap_key(l))
+            if smp and len(smp) >= 50:
+                tl = track_len if track_len > 500 else max(x[0] for x in smp)
+                out.append({"key": lap_key(l), "file": Path(f).name, "lap_time": l["duration"],
+                            "session": track_analysis.session_label(f), "vehicle": l.get("vehicle", ""),
+                            "profile": _compact(smp, tl)})
+                break
+    out.sort(key=lambda r: r["file"], reverse=True)
+    cp.write_text(json.dumps({"sig": sig, "sessions": out}), encoding="utf-8")
+    return out
+
+
 # ------------------------------------------------------------------ phrases
 EN_NUM = {50: "fifty", 100: "one hundred", 150: "one fifty", 200: "two hundred",
           250: "two fifty", 300: "three hundred", 350: "three fifty", 400: "four hundred"}
@@ -240,29 +444,41 @@ def board_call(dist_m: float, lang: str = "en", force: str | None = None):
 def _signature(track: str, driver) -> str:
     files = track_analysis.recording_files(track)
     parts = [f"{p.name}:{p.stat().st_size}" for p, _m in files]
-    return hashlib.sha1(("|".join(sorted(parts)) + f"|{driver}|{STEP}|{MIN_DROP_KMH}|v6").encode()).hexdigest()
+    return hashlib.sha1(("|".join(sorted(parts)) + f"|{driver}|{STEP}|{MIN_DROP_KMH}|v7").encode()).hexdigest()
 
 
-def reference_cached(track: str, driver=None, log=print):
-    """pick_reference with a cache in copilot_audio/ (scanning all recordings is slow)."""
+def reference_cached(track: str, driver=None, log=print, key=None):
+    """pick_reference (or the lap `key` from list_laps) with a cache in copilot_audio/."""
     AUDIO.mkdir(exist_ok=True)
-    sig = _signature(track, driver)
-    cp = AUDIO / f"ref_{track_analysis.track_slug(track)}_{hashlib.sha1(str(driver).encode()).hexdigest()[:6]}.json"
+    who = f"{driver}|{key}" if key else str(driver)
+    sig = _signature(track, who)
+    cp = AUDIO / f"ref_{track_analysis.track_slug(track)}_{hashlib.sha1(who.encode()).hexdigest()[:8]}.json"
     try:
         c = json.loads(cp.read_text(encoding="utf-8"))
         if c.get("sig") == sig:
             return c["lap"], [tuple(x) for x in c["samples"]], c["track_len"]
     except Exception:
         pass
-    lap, samples, track_len = pick_reference(track, driver, log)
+    if key:
+        laps, track_len = list_laps(track, log=log)
+        lap = next((l for l in laps if l["key"] == key), None)
+        if lap is None:
+            raise RuntimeError("the chosen lap is no longer in the list (recordings changed)")
+        samples = lap_samples(lap, track_len)
+        if not samples:
+            raise RuntimeError("the chosen lap is invalid or has no samples")
+        if not track_len or track_len <= 500:
+            track_len = max(x[0] for x in samples)
+    else:
+        lap, samples, track_len = pick_reference(track, driver, log)
     cp.write_text(json.dumps({"sig": sig, "lap": lap, "samples": samples, "track_len": track_len}),
                   encoding="utf-8")
     return lap, samples, track_len
 
 
 def build_callouts(track: str, driver=None, offset=0.0, lang="en", min_drop=MIN_DROP_KMH,
-                   say_force=True, log=print):
-    lap, samples, track_len = reference_cached(track, driver, log)
+                   say_force=True, log=print, key=None):
+    lap, samples, track_len = reference_cached(track, driver, log, key)
     zones = find_brake_points(samples, track_len, min_drop)
     for n, z in enumerate(zones, 1):
         dist = (z["apex_d"] - z["brake_d"]) % track_len + offset
@@ -271,7 +487,8 @@ def build_callouts(track: str, driver=None, offset=0.0, lang="en", min_drop=MIN_
         z["board"], z["kind"], z["phrase"] = board_call(dist, lang,
                                                         z["force"] if say_force else None)
     ref = {"driver": lap["driver"], "lap_time": lap["duration"], "vehicle": lap.get("vehicle", ""),
-           "file": Path(lap["file"]).name, "track": track, "track_len": track_len}
+           "file": Path(lap["file"]).name, "track": track, "track_len": track_len,
+           "key": lap_key(lap)}
     return ref, zones, samples
 
 
@@ -494,9 +711,11 @@ class Copilot:
                          f"\"{z['phrase']}\" ({ahead:.0f} m / {ahead / v:.1f} s before)")
 
 
-def prepare(track, driver=None, offset=0.0, lang=None, voice=None, rate=2, say_force=True, log=print):
+def prepare(track, driver=None, offset=0.0, lang=None, voice=None, rate=2, say_force=True, log=print,
+            key=None):
     lang = lang or default_lang()
-    ref, zones, samples = build_callouts(track, driver, offset, lang, say_force=say_force, log=log)
+    ref, zones, samples = build_callouts(track, driver, offset, lang, say_force=say_force, log=log,
+                                         key=key)
     sounds = render([z["phrase"] for z in zones], lang, voice, rate)
     for z in zones:
         z["dur"] = wav_seconds(sounds[z["phrase"]])
@@ -518,7 +737,7 @@ def simulate(ref, zones, samples, sounds, margin, signals, speed=1.0, mute=False
     t0 = ss[0][4]
     cp = Copilot(zones, ref["track_len"], sounds, margin, signals, Player(mute))
     start = time.time()
-    for d, v, _b, _t, et in ss:
+    for d, v, _b, _t, et, *_xz in ss:
         target = (et - t0) / speed
         wait = target - (time.time() - start)
         if wait > 0 and not mute:
@@ -586,6 +805,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Spoken braking points from the fastest recorded lap")
     ap.add_argument("--track", help='track name, or "auto" to follow the game')
     ap.add_argument("--driver", default=None, help="use the best lap of this driver only")
+    ap.add_argument("--lap", default=None, help="use exactly this lap (key from --list-laps)")
+    ap.add_argument("--list-laps", action="store_true",
+                    help="fastest valid laps on --track (anyone's) with their keys")
     ap.add_argument("--offset", type=float, default=0.0, help="add metres to every board number")
     ap.add_argument("--margin", type=float, default=1.0,
                     help="seconds between the end of the callout and the braking point")
@@ -617,6 +839,14 @@ def main(argv=None) -> int:
         return track_analysis.main(["--list-tracks"])
     if not a.track:
         ap.error("--track is required")
+    if a.list_laps:
+        laps, _tl = list_laps(a.track)
+        best = laps[0]["duration"] if laps else 0
+        for i, l in enumerate(laps):
+            print(f"{i:2}  {track_analysis.fmt_lap(l['duration'])}  +{l['duration'] - best:5.3f}  "
+                  f"{l['driver'][:22]:22}  {l.get('class') or '?':10} {l['session']:14}  "
+                  f"{'pedal' if l['dense'] else 'speed ~5 Hz':11}  {l['key']}")
+        return 0
 
     lang = a.lang or default_lang()
     signals = make_signals("off" if a.no_beep else a.signal, max(0.0, a.beep_early), a.chime)
@@ -626,7 +856,15 @@ def main(argv=None) -> int:
 
         def zones_for(name):
             if name not in cache:
-                ref, zones, _s, sounds, _l = prepare(name, a.driver, a.offset, lang, a.voice, a.rate, not a.no_force)
+                try:
+                    ref, zones, _s, sounds, _l = prepare(name, a.driver, a.offset, lang, a.voice,
+                                                         a.rate, not a.no_force, key=a.lap)
+                except RuntimeError:
+                    if not a.lap:
+                        raise
+                    # the chosen lap is from another track: use the fastest one here
+                    ref, zones, _s, sounds, _l = prepare(name, a.driver, a.offset, lang, a.voice,
+                                                         a.rate, not a.no_force)
                 print_zones(ref, zones)
                 cache[name] = Copilot(zones, ref["track_len"], sounds, a.margin, signals)
             return cache[name]
@@ -634,7 +872,7 @@ def main(argv=None) -> int:
         live(zones_for, a.stop_file)
         return 0
 
-    ref, zones, samples, sounds, lang = prepare(a.track, a.driver, a.offset, lang, a.voice, a.rate, not a.no_force)
+    ref, zones, samples, sounds, lang = prepare(a.track, a.driver, a.offset, lang, a.voice, a.rate, not a.no_force, key=a.lap)
     if a.zones:
         if a.json:
             print(json.dumps({"ref": ref, "lang": lang, "zones": zones}, ensure_ascii=False))

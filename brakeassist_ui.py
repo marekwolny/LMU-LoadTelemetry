@@ -15,6 +15,9 @@ import brakeassist
 import lmu_theme
 import lmu_vjoy
 import track_analysis
+import copilot
+import corner_view
+import lmu_chart
 
 BASE = Path(__file__).resolve().parent
 STOP_FILE = BASE / "copilot_audio" / ".assist_stop"
@@ -46,7 +49,7 @@ class BrakeAssistWindow:
             return
         w = self.win = tk.Toplevel(self.root)
         w.title("Brake assist — offline practice")
-        w.geometry("1000x720")
+        w.geometry("1180x940")
         w.minsize(820, 560)
         w.configure(background=lmu_theme.BG)
         w.protocol("WM_DELETE_WINDOW", self.hide)
@@ -87,17 +90,19 @@ class BrakeAssistWindow:
 
         zf = ttk.Frame(top, style="White.TFrame")
         zf.grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
-        ttk.Label(zf, text="Braking zones:", style="WMuted.TLabel").pack(side="left")
+        ttk.Label(zf, text="Braking zones:", style="WMuted.TLabel").pack(side="left", anchor="n")
+        ttk.Button(zf, text="all", command=lambda: self._all_zones(True)).pack(side="left",
+                                                                              anchor="n", padx=(6, 0))
+        ttk.Button(zf, text="none", command=lambda: self._all_zones(False)).pack(
+            side="left", anchor="n", padx=(4, 10))
         self.zone_box = ttk.Frame(zf, style="White.TFrame")
-        self.zone_box.pack(side="left", padx=(6, 10))
-        ttk.Button(zf, text="all", command=lambda: self._all_zones(True)).pack(side="left")
-        ttk.Button(zf, text="none", command=lambda: self._all_zones(False)).pack(side="left",
-                                                                                padx=(4, 0))
+        self.zone_box.pack(side="left")
 
         of = ttk.Frame(top, style="White.TFrame")
         of.grid(row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
         ttk.Label(of, text="Strength (%):", style="WMuted.TLabel").pack(side="left")
         self.strength_var = tk.StringVar(value=str(self.cfg.get("strength", 100)))
+        self.strength_var.trace_add("write", lambda *a: self._update_assist_line())
         ttk.Spinbox(of, from_=30, to=120, increment=5, width=5,
                     textvariable=self.strength_var).pack(side="left", padx=(4, 14))
         ttk.Label(of, text="Lookahead (ms):", style="WMuted.TLabel").pack(side="left")
@@ -135,10 +140,23 @@ class BrakeAssistWindow:
         self.vjoy_lbl = ttk.Label(bar, style="Muted.TLabel", text=self._vjoy_text())
         self.vjoy_lbl.pack(side="left", padx=(14, 0))
 
-        self.out = tk.Text(w, height=12, wrap="word", font=("Consolas", 9),
+        vf = ttk.Frame(w)
+        vf.pack(fill="x", padx=12, pady=(0, 4))
+        ttk.Label(vf, text="Show in telemetry:", style="Muted.TLabel").pack(side="left")
+        self.show_var = tk.StringVar(value="")
+        self.show_cb = ttk.Combobox(vf, textvariable=self.show_var, values=[], width=30,
+                                    state="readonly")
+        self.show_cb.pack(side="left", padx=(6, 0))
+        self.show_cb.bind("<<ComboboxSelected>>", lambda e: self._show_zone())
+        ttk.Label(vf, style="Muted.TLabel",
+                  text="  dark dashed line on the brake chart = exactly what the assist sends (selected zones × strength)").pack(side="left")
+        self.view = corner_view.CornerView(w, self.app, "assist", ref_note="assist",
+                                           brake_label="assist brakes here")
+        self.view.pack(fill="both", expand=True, padx=12, pady=(0, 6))
+        self.out = tk.Text(w, height=5, wrap="word", font=("Consolas", 9),
                            background=lmu_theme.CARD, foreground=lmu_theme.TEXT,
                            relief="flat", borderwidth=0, padx=8, pady=6)
-        self.out.pack(fill="both", expand=True, padx=12, pady=(0, 6))
+        self.out.pack(fill="x", padx=12, pady=(0, 6))
         self.out.configure(state="disabled")
         ttk.Label(w, style="Muted.TLabel", padding=(14, 0, 14, 10), wraplength=960, justify="left",
                   text="Setup once: 1) install vJoy (" + VJOY_URL + "). 2) LMU → Settings → "
@@ -200,11 +218,15 @@ class BrakeAssistWindow:
         track = self.track_var.get()
         self.ref_tree.delete(*self.ref_tree.get_children())
         self._set_zones([])
+        self.view.set_track(track)
         if not track:
             return
         self._out(f"Looking for reference laps on {track}… (first time can take ~1 min)")
         self.gen += 1
         gen = self.gen
+
+        player = (self.app.player_var.get().strip() if hasattr(self.app, "player_var") else "") \
+            or self.app.settings.get("player", "")
 
         def work():
             try:
@@ -212,6 +234,11 @@ class BrakeAssistWindow:
                 self.q.put(("refs", gen, refs))
             except Exception as e:
                 self.q.put(("out", f"No reference laps: {e}"))
+                return
+            try:
+                self.q.put(("sessions", track, copilot.session_laps(track, player)))
+            except Exception as e:
+                self.q.put(("out", f"sessions: {e}"))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -246,8 +273,9 @@ class BrakeAssistWindow:
 
         def work():
             try:
-                _t, zones, _L = brakeassist.build_trace(ref)
-                self.q.put(("zones", gen, zones))
+                _t, zones, L = brakeassist.build_trace(ref)
+                prof = copilot._compact(copilot.lap_samples(ref, L), L)
+                self.q.put(("zones", gen, zones, ref, prof, L))
             except Exception as e:
                 self.q.put(("out", f"Reference not usable: {e}"))
 
@@ -258,18 +286,53 @@ class BrakeAssistWindow:
             c.destroy()
         self.zone_vars = {}
         saved = self.cfg.get("zones")
-        for z in zones:
+        for i, z in enumerate(zones):
             on = True if saved in (None, "all") else z["n"] in saved
             v = tk.BooleanVar(value=on)
             self.zone_vars[z["n"]] = v
             ttk.Checkbutton(self.zone_box, text=f"H{z['n']} ({z['brake_d']:.0f} m, "
                                                 f"{z['v_entry']:.0f}→{z['v_min']:.0f})",
-                            style="Card.TCheckbutton", variable=v).pack(side="left", padx=(0, 6))
+                            style="Card.TCheckbutton", variable=v,
+                            command=self._update_assist_line).grid(
+                row=i // 4, column=i % 4, sticky="w", padx=(0, 6))
         self.zones = zones
+
+    def _show_zone(self):
+        i = self.show_cb.current()
+        if 0 <= i < len(self.zones):
+            self.view.show_zone(self.zones[i]["n"])
 
     def _all_zones(self, on):
         for v in self.zone_vars.values():
             v.set(on)
+        self._update_assist_line()
+
+    def _update_assist_line(self):
+        """Dark dashed line on the brake chart = exactly what the assist sends (zones x strength)."""
+        view = getattr(self, "view", None)
+        prof = view.ref_profile if view else None
+        if not prof or not prof.get("b") or prof["b"][0] is None or not self.zones:
+            if view:
+                view.extra = []
+            return
+        L = view.track_len
+        st = prof["step"]
+        k = self._num(self.strength_var, 100, 30, 120) / 100.0
+        on = [z for z in self.zones if self.zone_vars.get(z["n"]) is None or self.zone_vars[z["n"]].get()]
+        out = [0.0] * len(prof["b"])
+        for z in on:
+            a, b = z["brake_d"] - 4, z["end_d"] + 10
+            if b < a:
+                b += L
+            i = int(a // st)
+            while i * st <= b:
+                j = i % len(out)
+                out[j] = max(out[j], min(1.0, (prof["b"][j] or 0.0) * k))
+                i += 1
+        line = lmu_chart.line_kw(lmu_chart.style_of(self.app.settings, "assist:out"), "#3a3a3c",
+                                 2.2, (6, 3))
+        view.extra = [(f"assist output ({k * 100:.0f}%)", line, {"step": st, "b": out})]
+        view.redraw(keep_zoom=True)
 
     def _zones_arg(self):
         sel = [n for n, v in self.zone_vars.items() if v.get()]
@@ -430,6 +493,20 @@ class BrakeAssistWindow:
                 elif kind == "zones":
                     if it[1] == self.gen:
                         self._set_zones(it[2])
+                        ref, prof, L = it[3], it[4], it[5]
+                        self.view.set_reference(
+                            f"{ref['driver']} {track_analysis.fmt_lap(ref['duration'])}",
+                            copilot.lap_key(ref), prof, L)
+                        self.show_cb.configure(values=[
+                            f"H{z['n']}  ({z['brake_d']:.0f} m, {z['v_entry']:.0f}→{z['v_min']:.0f} km/h)"
+                            for z in it[2]])
+                        if it[2]:
+                            self.show_cb.current(0)
+                        self.view.set_zones(it[2])
+                        self._update_assist_line()
+                elif kind == "sessions":
+                    if it[1] == self.track_var.get():
+                        self.view.set_sessions(it[2])
                 elif kind == "pedal":
                     self._pedal_done(it[1])
                 elif kind == "done":

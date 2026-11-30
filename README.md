@@ -213,7 +213,8 @@ qualifying: when they brake, when they get back on the throttle and where on tra
 
 ## 2. Requirements
 
-- Windows + Python 3.11+ (the plain standard library is enough: **no `pip install`**).
+- Windows + Python 3.11+ (the standard library is enough).
+- Optional: `pip install pillow` — smooth (anti-aliased) charts and maps; without it the app draws exactly as before.
 - LMU installed and started **without** the `lmu-spoof` dummy running.
 - In LMU: `Settings → Gameplay → Enable external plugins` = on
   (your `Settings.JSON` already has `true`).

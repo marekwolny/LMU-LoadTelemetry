@@ -62,11 +62,8 @@ def list_refs(track: str, limit=12, log=print):
             return c["refs"], c["track_len"]
     except Exception:
         pass
-    files = track_analysis.recording_files(track)
-    if not files:
-        raise RuntimeError(f"No recordings for track: {track}")
-    laps, track_len = track_analysis.scan_track(track, files)
-    laps.sort(key=lambda l: l["duration"])
+    laps, track_len = copilot.scan_cached(track)
+    laps = sorted(laps, key=lambda l: l["duration"])
     refs = []
     for lap in laps[:60]:
         s = copilot.lap_samples(lap, track_len)
@@ -235,7 +232,7 @@ def simulate(ref, trace, zones, L, lookahead=0.06):
     s = sorted(copilot.lap_samples(ref, L), key=lambda x: x[4])
     n = len(trace)
     per_zone = {}
-    for d, v, brake, _t, _et in s:
+    for d, v, brake, _t, _et, *_xz in s:
         k = int(((d + v * lookahead) % L) // STEP) % n
         val = trace[k]
         z = next((z for z in zones if "peak" in z and

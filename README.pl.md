@@ -182,7 +182,8 @@ na torze to robią.
 
 ## 2. Wymagania
 
-- Windows + Python 3.11+ (wystarczy czysty stdlib — **żadnych `pip install`**).
+- Windows + Python 3.11+ (wystarczy standardowa biblioteka).
+- Opcjonalnie: `pip install pillow` — wygładzone (antyaliasing) wykresy i mapy; bez niego aplikacja rysuje jak dotąd.
 - LMU zainstalowane i uruchamiane **bez** działającej atrapy `lmu-spoof`.
 - W LMU: `Settings → Gameplay → Enable external plugins` = włączone
   (u Ciebie w `Settings.JSON` jest już `true`).

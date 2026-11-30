@@ -20,6 +20,7 @@ from pathlib import Path
 import tkinter as tk
 
 from lmu_theme import round_rect
+import lmu_chart
 
 # kolory systemowe iOS (lekko przyciemnione tam, gdzie na bialym byloby za jasno)
 PALETTE = ["#007aff", "#ff3b30", "#28b14c", "#af52de", "#ff9500",
@@ -296,9 +297,15 @@ class Analysis:
         t = self.traces.get(name)
         if not t or not t["d"] or key not in t:
             return None
-        i = bisect.bisect_left(t["d"], dist)
-        i = min(max(i, 0), len(t["d"]) - 1)
-        return t[key][i]
+        ds, vs = t["d"], t[key]
+        i = bisect.bisect_left(ds, dist)
+        if i <= 0 or i >= len(ds):
+            return vs[min(max(i, 0), len(ds) - 1)]
+        a, b = vs[i - 1], vs[i]
+        if key == "gear" or a is None or b is None or ds[i] <= ds[i - 1]:
+            return vs[i] if (dist - ds[i - 1]) * 2 >= ds[i] - ds[i - 1] else vs[i - 1]
+        f = (dist - ds[i - 1]) / (ds[i] - ds[i - 1])
+        return a + (b - a) * f
 
 
 def nice_step(span, target):
@@ -333,6 +340,7 @@ class ChartView(tk.Frame):
         self.on_range = on_range
         self.on_option = on_option
         self.a: Analysis | None = None
+        self.styles: dict = {}           # driver -> line style (lmu_chart.style_of)
         self.selected: list[str] = []
         self.focus = None
         self.base = None
@@ -574,6 +582,16 @@ class ChartView(tk.Frame):
 
     # ------------------------------------------------------------ rysowanie
     def redraw(self):
+        """Anti-aliased redraw: data drawn through lmu_chart.AACanvas, text and hover stay Tk."""
+        real = self.cv
+        self.cv = lmu_chart.AACanvas(real)
+        try:
+            self._redraw()
+        finally:
+            aa, self.cv = self.cv, real
+            aa.finish()
+
+    def _redraw(self):
         cv = self.cv
         cv.delete("all")
         w, h = cv.winfo_width(), cv.winfo_height()
@@ -635,8 +653,8 @@ class ChartView(tk.Frame):
                 if len(pts) >= 4:
                     width = 2.4 if n == self.focus else (1.9 if n == self.base else 1.3)
                     est = p["key"] in ("thr", "brk") and n in self.a.estimated
-                    cv.create_line(*pts, fill=self.a.colors[n], width=width,
-                                   dash=(6, 3) if est else ())
+                    cv.create_line(*pts, **lmu_chart.line_kw(self.styles.get(n), self.a.colors[n],
+                                                             width, (6, 3) if est else None))
             # maska poza panelem (przy zoomie)
             cv.create_rectangle(0, p["t"] - 1, p["l"] - 1, p["b"] + 1, fill=C_CARD, outline="")
             cv.create_rectangle(p["r"] + 1, p["t"] - 1, w, p["b"] + 1, fill=C_CARD, outline="")
@@ -1167,6 +1185,15 @@ class MapView(tk.Frame):
         return X(tr["x"][i]), Y(tr["z"][i])
 
     def redraw(self):
+        real = self.cv
+        self.cv = lmu_chart.AACanvas(real)
+        try:
+            self._redraw()
+        finally:
+            aa, self.cv = self.cv, real
+            aa.finish()
+
+    def _redraw(self):
         cv = self.cv
         cv.delete("all")
         w, h = cv.winfo_width(), cv.winfo_height()
