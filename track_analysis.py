@@ -148,6 +148,7 @@ def finalize(st: LapState, end_et: float, track: str, track_len: float,
 
 def scan_track(track: str, files):
     laps = []
+    invalid = set()          # (file, car, driver, lap, start) flagged lap_invalid
     track_len = 0.0
     game_best = {}   # (plik, kierowca) -> najlepszy czas wg gry (mBestLapTime)
     for p, meta in files:
@@ -174,6 +175,8 @@ def scan_track(track: str, files):
                     game_best[gk] = min(game_best.get(gk, 1e9), b)
                 if start is None or start <= 0 or et is None or d is None or d < 0:
                     continue
+                if analyze.row_invalid(row, et, start):
+                    invalid.add((str(p), car, drv, lap, round(start, 3)))
                 sec = norm_sector(row.get("sector"))
                 st = states.get(key)
                 if st is not None and (abs(st.start - start) > 1e-4 or st.lap != lap):
@@ -206,6 +209,8 @@ def scan_track(track: str, files):
                 laps.append(rec)
     # okrazenie szybsze niz rekord kierowcy wg gry = kawalek okrazenia (przerwany wyjazd, lag)
     laps = [l for l in laps if l["duration"] >= game_best.get((l["file"], l["driver"]), 0) - 0.3]
+    laps = [l for l in laps if (l["file"], l["car_id"], l["driver"], l["lap"],
+                                round(l["start"], 3)) not in invalid]
     return laps, track_len
 
 

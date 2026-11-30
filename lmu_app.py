@@ -32,6 +32,9 @@ from tkinter import ttk, messagebox, filedialog
 import lmu_classes
 import lmu_gamerec
 import lmu_coach
+import copilot_ui
+import lmu_chart
+import brakeassist_ui
 import lmu_results
 import lmu_engineer
 import lmu_fuel
@@ -143,6 +146,8 @@ class LmuApp:
         self.root = root
         self.engineer = lmu_engineer.Engineer()
         self.voice = lmu_engineer.Voice()
+        self.copilot = None
+        self.assist = None
         self.vr_win = None
         self.root.title("LMU Telemetry")
         self.root.geometry("1440x900")
@@ -270,7 +275,11 @@ class LmuApp:
                         variable=self.voice_on, command=self._toggle_voice).pack(side="left",
                                                                                  padx=(0, 8))
         ttk.Button(tools, text="VR panel", command=self.open_vr_panel).pack(side="left",
-                                                                         padx=(0, 12))
+                                                                         padx=(0, 8))
+        ttk.Button(tools, text="Brake co-pilot", command=self.open_copilot).pack(side="left",
+                                                                              padx=(0, 8))
+        ttk.Button(tools, text="Brake assist", command=self.open_assist).pack(side="left",
+                                                                           padx=(0, 12))
         ttk.Label(tools, text="Hz:", style="WMuted.TLabel").pack(side="left")
         self.hz_var = tk.StringVar(value=str(self.settings.get("hz", "30")))
         ttk.Combobox(tools, textvariable=self.hz_var, width=4, state="readonly",
@@ -721,6 +730,16 @@ class LmuApp:
             threading.Thread(target=hello, daemon=True).start()
         else:
             self.voice.stop()
+
+    def open_assist(self):
+        if self.assist is None:
+            self.assist = brakeassist_ui.BrakeAssistWindow(self)
+        self.assist.show()
+
+    def open_copilot(self):
+        if self.copilot is None:
+            self.copilot = copilot_ui.CopilotWindow(self)
+        self.copilot.show()
 
     def open_vr_panel(self):
         if self.vr_win and self.vr_win.winfo_exists():
@@ -1986,6 +2005,10 @@ class LmuApp:
                 "seg_sort": self.chart.seg_sort.get(),
                 "log_visible": self.log_visible,
                 "selected": self.current,
+                "copilot": self.settings.get("copilot", {}),
+                "brakeassist": self.settings.get("brakeassist", {}),
+                "line_styles": self.settings.get("line_styles", {}),
+                "corner_sessions": self.settings.get("corner_sessions", {}),
             }
             SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:
@@ -2373,7 +2396,12 @@ class LmuApp:
         for c in self.legend.winfo_children():
             c.destroy()
         if a:
-            tk.Label(self.legend, text="Click = hide/show:", background=C_BG,
+            if not hasattr(a, "_base_colors"):
+                a._base_colors = dict(a.colors)
+            for n in a.colors:
+                a.colors[n] = lmu_chart.style_of(self.settings, n)["color"] or a._base_colors[n]
+            self.chart.styles = {n: lmu_chart.style_of(self.settings, n) for n in a.drivers}
+            tk.Label(self.legend, text="Click = hide/show · right-click = line style:", background=C_BG,
                      foreground=C_MUTED, font=(FONT, 9)).grid(row=0, column=0, padx=(0, 6))
             for i, n in enumerate(a.drivers):
                 on = n in sel
@@ -2384,6 +2412,7 @@ class LmuApp:
                                cursor="hand2", relief="flat", borderwidth=0)
                 lab.grid(row=i // 5, column=1 + i % 5, sticky="w", padx=(0, 4), pady=1)
                 lab.bind("<Button-1>", lambda e, n=n: self._toggle_driver(n))
+                lab.bind("<Button-3>", lambda e, n=n: self._edit_style(n))
         focus, base = self._compare_pair()
         names = a.drivers if a else []
         self.focus_combo["values"] = names
@@ -2394,6 +2423,19 @@ class LmuApp:
         self.map.set_data(a, sel, base=focus,
                           delta_vs=base if self.map_delta_var.get() else None, rival=base)
         self.map.set_range(self.chart.x0, self.chart.x1)
+
+    def _edit_style(self, name):
+        a = self.view
+        if not a:
+            return
+
+        def changed(st):
+            lmu_chart.set_style(self.settings, name, st)
+            self.save_settings()
+            self._refresh_charts(keep_zoom=True)
+
+        lmu_chart.StyleEditor(self.root, name, lmu_chart.style_of(self.settings, name),
+                              getattr(a, "_base_colors", a.colors).get(name, "#2a78d6"), changed)
 
     def _compare_pair(self):
         """(focus, base) dla biezacej analizy: domyslnie Ty vs najszybszy (albo P2)."""
@@ -2997,6 +3039,10 @@ class LmuApp:
                 self.rec_proc.wait(timeout=8)
             except Exception:
                 pass
+        if self.copilot:
+            self.copilot.close()
+        if self.assist:
+            self.assist.close()
         self.save_settings()
         self.voice.stop()
         self.root.destroy()

@@ -19,6 +19,7 @@ import bisect
 import csv
 import glob
 import gzip
+import lmu_io
 import html as html_lib
 import json
 import math
@@ -37,10 +38,8 @@ SESSION_NAMES = {
 
 # ------------------------------------------------------------------ pomoc
 def open_csv(path: str):
-    if path.endswith(".gz"):
-        return gzip.open(path, "rt", encoding="utf-8", newline="")
-    return open(path, "r", encoding="utf-8", newline="")
-
+    """Recording reader that survives a cut-off .csv.gz (see lmu_io)."""
+    return lmu_io.open_csv(path)
 
 def fnum(s, default=None):
     try:
@@ -70,7 +69,8 @@ def meta_for(path: str) -> dict:
     mp = base + ".metadata.json"
     if os.path.exists(mp):
         try:
-            return json.load(open(mp, encoding="utf-8"))
+            with open(mp, encoding="utf-8") as f:
+                return json.load(f)
         except Exception:
             return {}
     return {}
@@ -101,9 +101,21 @@ class LapState:
         self.vehicle = vehicle
 
 
+
+INVALID_GRACE_S = 2.0   # the game may still show the previous lap's flag just after the line
+
+
+def row_invalid(row, et, start) -> bool:
+    """Row flags its lap as invalid (track limits etc.), ignoring the first seconds of a lap."""
+    if str(row.get("lap_invalid", "")).strip().lower() not in ("1", "true", "yes"):
+        return False
+    return et is None or start is None or et - start >= INVALID_GRACE_S
+
+
 def scan_laps(paths):
     lap_states = {}
     candidates = []
+    invalid = set()          # (track, session, car, driver, lap, start) with lap_invalid
     max_d = defaultdict(float)
     cls_of = {}
     min_best = defaultdict(lambda: 1e9)
@@ -127,6 +139,8 @@ def scan_laps(paths):
                 lap = int(fnum(row.get("lap"), 0) or 0)
                 if d is None or start is None or et is None:
                     continue
+                if row_invalid(row, et, start):
+                    invalid.add((track, sess, car, drv, lap, round(start, 3)))
                 track_key = (track, sess)
                 if d >= 0:
                     max_d[track_key] = max(max_d[track_key], d)
@@ -182,6 +196,9 @@ def scan_laps(paths):
     # klasa z wierszy (metadane maja liste aut z chwili startu nagrania - bez spoznionych)
     for c in candidates:
         c["cls"] = cls_of.get(c["driver"], "")
+    candidates = [c for c in candidates
+                  if (c["track"], c["session"], c["car_id"], c["driver"], c["lap"],
+                      round(c["start"], 3)) not in invalid]
     return candidates, max_d, min_best
 
 
@@ -192,6 +209,7 @@ def scan_laps_by_number(paths, covered_keys):
     """
     states = {}
     out = []
+    bad = set()
 
     def close(key, st):
         if st and st["n"] > 5:
@@ -226,6 +244,9 @@ def scan_laps_by_number(paths, covered_keys):
                 lap = int(fnum(row.get("lap"), 0) or 0)
                 if d is None or et is None or d < 0:
                     continue
+                st0 = states.get(key)
+                if row_invalid(row, et, st0["first_et"] if st0 and st0["lap"] == lap else et):
+                    bad.add((key, lap))
                 st = states.get(key)
                 new_lap = st is None or st["lap"] != lap
                 if st is not None and not new_lap and d < st["max_d"] - 500:
@@ -246,7 +267,8 @@ def scan_laps_by_number(paths, covered_keys):
                         st["vehicle"] = row.get("vehicle")
     for key, st in states.items():
         close(key, st)
-    return out
+    return [c for c in out if ((c["track"], c["session"], c["car_id"], c["driver"]),
+                               c["lap"]) not in bad]
 
 
 def pick_session(candidates, max_d):

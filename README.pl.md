@@ -182,7 +182,8 @@ na torze to robią.
 
 ## 2. Wymagania
 
-- Windows + Python 3.11+ (wystarczy czysty stdlib — **żadnych `pip install`**).
+- Windows + Python 3.11+ (wystarczy standardowa biblioteka).
+- Opcjonalnie: `pip install pillow` — wygładzone (antyaliasing) wykresy i mapy; bez niego aplikacja rysuje jak dotąd.
 - LMU zainstalowane i uruchamiane **bez** działającej atrapy `lmu-spoof`.
 - W LMU: `Settings → Gameplay → Enable external plugins` = włączone
   (u Ciebie w `Settings.JSON` jest już `true`).
@@ -416,6 +417,48 @@ Uwagi:
   nie dopasuje okrążenia do toru i klasy.
 - Wymaga TinyPedal z gałęzią `feature/best-lap-telemetry` (Best Lap Manager).
 
+## 10b. Co-pilot hamowania (głosowe punkty hamowania)
+
+Przycisk **Brake co-pilot** w pasku nagrywania. Wybierz tor (albo *auto — follow the game*),
+kliknij **Start co-pilot** i jedź: przed każdą strefą hamowania usłyszysz, gdzie hamować —
+na podstawie najszybszego ważnego okrążenia z nagrań na tym torze (albo Twojego najlepszego).
+
+- Komunikat = siła + tablica co 50 m + poprawka: `hard one fifty` (hamuj na 150),
+  `light one fifty late` (~140 m), `medium two hundred early` (~210–220 m). Krótki beep
+  oznacza dokładny punkt hamowania.
+- Odległość liczona od punktu hamowania do apeksu zakrętu w okrążeniu referencyjnym. Jeśli
+  nie zgadza się z tablicami na danym torze, ustaw **Board offset**.
+- Wszystko jest przygotowane przed jazdą (punkty, frazy, głos wyrenderowany raz do WAV,
+  cache w `copilot_audio/`). W trakcie jazdy co-pilot tylko czyta dystans i prędkość
+  z `LMU_Data` i odtwarza gotowy dźwięk *(długość komunikatu + margines)* przed punktem.
+- Siła z maksimum pedału, gdy okrążenie ma gęste dane (Twoje, import z gry); dla rywali
+  online (~5 Hz) z maksymalnego opóźnienia.
+- Okrążenia nieważne (limity toru) nigdy nie są referencją.
+- Domyślnie głos angielski; po zainstalowaniu polskiego głosu (pl-PL) w Windows komunikaty
+  przełączą się na polski (`mocno 150`, `lekko 150 późno`).
+- **Preview lap (sound)** odtwarza komunikaty okrążenia referencyjnego bez gry.
+
+## 10c. Brake assist — hamuj jak referencja (tylko trening offline)
+
+Przycisk **Brake assist** w pasku nagrywania. Auto hamuje jak okrążenie referencyjne w
+wybranych strefach, żeby poczuć zachowanie auta i kierownicy w zakręcie bez 40 prób.
+Ty kierujesz.
+
+- Wymaga **vJoy** (sterownik wirtualnego kontrolera, instalujesz sam):
+  [BrunnerInnovation vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases).
+- Referencja = okrążenie z prawdziwym śladem pedału: Twoje okrążenia i import z gry.
+  Pedały rywali online są za rzadkie (~5 Hz). Wybierz tę samą klasę auta.
+- **Dodaj do mojego pedału (zalecane):** LMU → Sterowanie → Hamulec: Twój pedał zostaje
+  głównym przypisaniem, oś vJoy dodajesz jako *alternatywny* hamulec (przy przypisywaniu
+  użyj **Test pulse**). Pedał działa zawsze, asystent tylko dokłada.
+- **Merge:** jeśli LMU ignoruje alternatywne przypisanie — hamulec tylko na vJoy i
+  **Detect my brake pedal**; aplikacja wysyła max(Twój pedał, asystent). Bez uruchomionej
+  aplikacji hamulec wtedy nie działa.
+- Wybór stref (H1…Hn), siła (%), wyprzedzenie (ms). **Check what it would send** pokazuje
+  hamowanie w strefach bez gry.
+- Bezpieczeństwo: wyłączony w sesjach online, w pit lane, w replayu, poniżej 36 km/h i gdy
+  gra przestaje wysyłać dane; po zatrzymaniu oś wraca do 0.
+
 ## 11. Fair play / bezpieczeństwo
 
 - Narzędzie **tylko czyta** oficjalną pamięć współdzieloną LMU. Nie wstrzykuje kodu,
@@ -436,3 +479,14 @@ start analysis_demo\report.html
 
 Demo jest **syntetyczne** — raport ma żółty banner „DANE SYNTETYCZNE”.
 Służy do sprawdzenia wykresów, tabel i delty bez uruchamiania LMU.
+
+## Testy
+
+```powershell
+python -m unittest discover -s tests -p "test_core.py" -v   # ~10 s, dane syntetyczne, bez gry
+python -m unittest tests.test_real_data -v                  # kilka minut, Twoje nagrania + GUI
+```
+
+`test_core` uruchamia się też na GitHubie (Actions) przy każdym pushu i PR.
+`test_real_data` potrzebuje `records/` i sam się pomija, gdy ich nie ma; nagrania tylko czyta,
+a po teście GUI przywraca `lmu_app_settings.json`.
