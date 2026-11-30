@@ -520,6 +520,17 @@ app, copy `records_demo/*` into `records/` and click **Analyze**.
 
 ---
 
+## Tests
+
+```powershell
+python -m unittest discover -s tests -p "test_core.py" -v   # ~10 s, synthetic data, no game
+python -m unittest tests.test_real_data -v                  # a few minutes, your recordings + GUI
+```
+
+`test_core` also runs on GitHub (Actions) for every push and pull request.
+`test_real_data` needs `records/` and skips itself when there are none; it only reads your
+recordings and restores `lmu_app_settings.json` after the GUI test.
+
 ## Support
 
 LMU LoadTelemetry is a free hobby project. If it saves you time or tenths of a second, you

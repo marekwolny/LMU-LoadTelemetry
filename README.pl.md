@@ -479,3 +479,14 @@ start analysis_demo\report.html
 
 Demo jest **syntetyczne** — raport ma żółty banner „DANE SYNTETYCZNE”.
 Służy do sprawdzenia wykresów, tabel i delty bez uruchamiania LMU.
+
+## Testy
+
+```powershell
+python -m unittest discover -s tests -p "test_core.py" -v   # ~10 s, dane syntetyczne, bez gry
+python -m unittest tests.test_real_data -v                  # kilka minut, Twoje nagrania + GUI
+```
+
+`test_core` uruchamia się też na GitHubie (Actions) przy każdym pushu i PR.
+`test_real_data` potrzebuje `records/` i sam się pomija, gdy ich nie ma; nagrania tylko czyta,
+a po teście GUI przywraca `lmu_app_settings.json`.

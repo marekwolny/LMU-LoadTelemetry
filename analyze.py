@@ -69,7 +69,8 @@ def meta_for(path: str) -> dict:
     mp = base + ".metadata.json"
     if os.path.exists(mp):
         try:
-            return json.load(open(mp, encoding="utf-8"))
+            with open(mp, encoding="utf-8") as f:
+                return json.load(f)
         except Exception:
             return {}
     return {}

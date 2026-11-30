@@ -383,7 +383,8 @@ SIZE = ctypes.sizeof(SharedMemoryObjectOut)
 # ---------------------------------------------------------------- offline
 def parse_dump(path: str) -> SharedMemoryObjectOut:
     """Parsuje zrzut LMU_Data (np. plik shm_track.bin) do struktur."""
-    raw = open(path, "rb").read()
+    with open(path, "rb") as f:
+        raw = f.read()
     if len(raw) < SIZE:
         raise ValueError(f"{path}: {len(raw)} B < sizeof(SharedMemoryObjectOut)={SIZE} B")
     return SharedMemoryObjectOut.from_buffer_copy(raw[:SIZE])
