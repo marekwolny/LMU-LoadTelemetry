@@ -72,7 +72,7 @@ def lap_samples(lap: dict, track_len: float = 0.0):
             st = analyze.fnum(row.get("lap_start_et"))
             if st is None or abs(st - lap["start"]) > 1e-3:
                 continue
-            if _truthy(row.get("lap_invalid")):
+            if analyze.row_invalid(row, analyze.fnum(row.get("car_et")), lap["start"]):
                 return None
             d = analyze.fnum(row.get("lap_dist"))
             v = analyze.fnum(row.get("speed"))
@@ -259,7 +259,7 @@ def _samples_many(laps, track_len):
                 key = lap_key(lap)
                 if key in invalid:
                     continue
-                if _truthy(row.get("lap_invalid")):
+                if analyze.row_invalid(row, analyze.fnum(row.get("car_et")), lap["start"]):
                     invalid.add(key)
                     acc.pop(key, None)
                     continue
@@ -444,7 +444,7 @@ def board_call(dist_m: float, lang: str = "en", force: str | None = None):
 def _signature(track: str, driver) -> str:
     files = track_analysis.recording_files(track)
     parts = [f"{p.name}:{p.stat().st_size}" for p, _m in files]
-    return hashlib.sha1(("|".join(sorted(parts)) + f"|{driver}|{STEP}|{MIN_DROP_KMH}|v7").encode()).hexdigest()
+    return hashlib.sha1(("|".join(sorted(parts)) + f"|{driver}|{STEP}|{MIN_DROP_KMH}|v8").encode()).hexdigest()
 
 
 def reference_cached(track: str, driver=None, log=print, key=None):

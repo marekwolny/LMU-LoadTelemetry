@@ -275,8 +275,10 @@ def pending(records: Path, registry: Path) -> list[Path]:
         r = reg.get(p.name)
         if (r and r.get("covered")) or covered_by(p, records):
             continue
-        if r and r.get("stem") and r.get("size") == st.st_size and (records / f"{r['stem']}.csv.gz").exists():
-            continue
+        if (r and r.get("stem") and r.get("size") == st.st_size
+                and (records / f"{r['stem']}.csv.gz").exists()
+                and r.get("rule", 1) >= FULL_LAP_RULE):
+            continue                      # imported with the current rule (laps flagged)
         if (r and r.get("skip") and r.get("size") == st.st_size
                 and r.get("rule", 1) >= FULL_LAP_RULE):
             continue
@@ -802,7 +804,7 @@ def import_all(records: Path, analysis_dir: Path, player: str | None, log=print)
             continue
         try:
             stem = import_file(p, Path(records), Path(analysis_dir), player, log)
-            reg[p.name] = {"size": p.stat().st_size, "stem": stem}
+            reg[p.name] = {"size": p.stat().st_size, "stem": stem, "rule": FULL_LAP_RULE}
             done.append(stem)
         except Exception as e:
             log(f"[GAME] {p.name}: skipped — {type(e).__name__}: {e}")
