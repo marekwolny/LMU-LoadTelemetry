@@ -218,6 +218,8 @@ def apply(root, font):
     root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
     root.option_add("*TCombobox*Listbox.borderWidth", 0)
     root.option_add("*Menu.background", CARD)
+    root.option_add("*Menu.foreground", TEXT)
+    root.option_add("*Menu.selectColor", TEXT)
     root.option_add("*Menu.activeBackground", ON)
     root.option_add("*Menu.activeForeground", "#ffffff")
     root.option_add("*Menu.relief", "flat")

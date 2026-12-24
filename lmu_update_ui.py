@@ -10,7 +10,6 @@ import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
 import lmu_paths
-import lmu_theme
 import lmu_update
 from lmu_version import VERSION
 
@@ -41,8 +40,7 @@ class Updates:
 
     # ------------------------------------------------------------ menu
     def _menu(self):
-        m = tk.Menu(self.app.root, tearoff=False, background=lmu_theme.CARD, foreground=lmu_theme.TEXT,
-                    selectcolor=lmu_theme.TEXT)
+        m = tk.Menu(self.app.root, tearoff=False)
         if self.ready:
             m.add_command(label=f"Restart and update to {self.ready[0]}", command=self.restart)
         else:
