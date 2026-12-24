@@ -1985,6 +1985,8 @@ class LmuApp:
                 "auto_analyze": bool(self.auto_analyze_var.get()),
                 "map_delta": bool(self.map_delta_var.get()),
                 "hz": self.hz_var.get(),
+                "replay_speed": self.replay.speed.get(),
+                **self.laps_tab.settings(),
                 "seg_mode": self.chart.seg_mode.get(),
                 "cls_mode": self.cls_mode.get(),
                 "voice_on": bool(self.voice_on.get()),
@@ -2000,8 +2002,6 @@ class LmuApp:
                 "seg_sort": self.chart.seg_sort.get(),
                 "log_visible": self.log_visible,
                 "selected": self.current,
-                "replay_speed": self.replay.speed.get(),
-                **self.laps_tab.settings(),
             }
             SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:

@@ -109,18 +109,6 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
 Ustawienia (kierowca, filtr rywali, opcje) zapisują się w `lmu_app_settings.json`.
 Raporty sesji trafiają do `analysis/<nazwa pliku>/`, raport toru do `analysis/track_<tor>/`.
 
-### Nowe: opony, równość, pogoda, odtwarzanie
-
-- **Laps & tyres** — wszystkie okrążenia sesji. *Stint & tyres*: karty stintów (średnie tempo, zmiana
-  tempa na okrążenie, zużycie opon, za ile okrążeń opona dojdzie do wybranego bieżnika), wykresy
-  i lista okrążeń z paliwem, temperaturą opon i warunkami. *Corner consistency*: każde okrążenie
-  × każdy zakręt, kolor = strata do Twojego najlepszego przejazdu. Dane opon są tylko dla Twojego
-  auta. Na wierszu toru: Twoje sesje obok siebie z warunkami.
-- **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
-  w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
-- **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
-  (`*.weather.csv`).
-
 ### Filtr toru
 
 - **szybsi lub szybszy sektor** (domyślnie) — kierowca wchodzi, jeśli ma lepsze
@@ -143,6 +131,18 @@ W raporcie HTML:
 - **zoom**: przeciągnij po wykresie, `+`/`−`, dwuklik lub **Reset zoom**,
 - mapa toru z markerami `H1…Hn`, checkbox **Pokaż linie zaznaczonych kierowców**,
 - tooltipy, tryb jasny/ciemny, tabele i eksport CSV.
+
+### Nowe: opony, równość, pogoda, odtwarzanie
+
+- **Laps & tyres** — wszystkie okrążenia sesji. *Stint & tyres*: karty stintów (średnie tempo, zmiana
+  tempa na okrążenie, zużycie opon, za ile okrążeń opona dojdzie do wybranego bieżnika), wykresy
+  i lista okrążeń z paliwem, temperaturą opon i warunkami. *Corner consistency*: każde okrążenie
+  × każdy zakręt, kolor = strata do Twojego najlepszego przejazdu. Dane opon są tylko dla Twojego
+  auta. Na wierszu toru: Twoje sesje obok siebie z warunkami.
+- **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
+  w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
+- **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
+  (`*.weather.csv`).
 
 ---
 
