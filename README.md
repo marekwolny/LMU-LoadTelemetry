@@ -11,9 +11,10 @@ throttle, which line they take and where you lose time. It also covers setups, f
 handling, a training plan and a voice race engineer for VR.
 
 - Pure Python standard library + tkinter: no server, no account, no internet needed.
-- Everything happens in one window, in **English or Polish**, with a **dark or light theme**.
+- Everything happens in one window. The HTML report is optional.
+- **English or Polish**, **dark or light theme**: switch in the header.
 - Your own driving too: tyre wear per stint, corner-by-corner consistency and driving technique.
-- Works with what you already use: TinyPedal brake zones, MoTeC `.ld` export (experimental), LMU's own telemetry files, an HTML report.
+- Works with what you already use: TinyPedal brake zones, MoTeC `.ld` export (experimental), LMU's own telemetry files.
 
 [![LMU LoadTelemetry: charts and track map](docs/screenshots/charts-map.png)](docs/screenshots/charts-map.png)
 
