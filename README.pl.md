@@ -139,6 +139,16 @@ W raporcie HTML:
   i lista okrążeń z paliwem, temperaturą opon i warunkami. *Corner consistency*: każde okrążenie
   × każdy zakręt, kolor = strata do Twojego najlepszego przejazdu. Dane opon są tylko dla Twojego
   auta. Na wierszu toru: Twoje sesje obok siebie z warunkami.
+- **Driving technique** (widok w *Laps & tyres*, tylko Twoje auto) — trzy pomiary pod trening pedałów,
+  dla każdego zakrętu ze wszystkich czystych okrążeń:
+  - *Throttle lifts on exit*: odjęcia gazu na wyjściu. Pedał spada o co najmniej 10 punktów i wraca, zanim
+    pełny gaz utrzyma się przez 1,5 s. Zmiany biegów i działanie TC się nie liczą.
+  - *Brake release*: ile trwa puszczanie hamulca, ile razy 60% nacisku znika w 0,2 s, ile razy wciskasz
+    ponownie i ile hamulca zostaje przy dużym skręcie (celuj poniżej 10%).
+  - *Repeatability*: rozrzut punktu hamowania, najniższej prędkości i miejsca pełnego gazu.
+
+  Wiersz toru pokazuje to samo dla każdej sesji, więc widać, czy trening działa. Działa też na starszych
+  nagraniach.
 - **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
   w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
 - **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
@@ -327,6 +337,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `ai_coach.py` | generator briefu dla AI (`ai_brief.md`) |
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
 | `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + zakładka „Laps & tyres” |
+| `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
 | `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
 | `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |
 | `tests/` | testy na danych syntetycznych: `python -m unittest discover -s tests` |

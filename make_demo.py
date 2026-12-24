@@ -128,6 +128,28 @@ def stint_pace(name, lap):
     return 1.0 + 0.0008 * lap + 0.0015 * math.sin(k + lap * 2.4)
 
 
+def pedals(lap, d, thr, brk):
+    """Gracz w trybie --stint: plynne puszczanie hamulca i typowe bledy w wybranych zakretach."""
+    thr = min(1.0, thr / 0.9)
+    for n, (apex, _) in enumerate(CORNERS):
+        x = d - apex + 95                       # 0 = koniec hamowania
+        if not -250 < x < 200:
+            continue
+        if n == 1 and lap % 2 and 8 < x < 25:
+            thr *= 0.5                          # odjecie gazu na wyjsciu
+        if -60 < x < 0 and not (n == 3 and lap % 3):
+            brk *= -x / 60                      # poza n == 3: tam hamulec puszczony nagle
+        if n == 4 and lap % 3 == 0 and -110 < x < -95:
+            brk *= 0.3                          # pusc i wcisnij ponownie
+        if n == 5 and x < -200 + 9 * (lap * 2 % 5):
+            brk = 0.0                           # plywajacy punkt hamowania
+    return thr, brk
+
+
+def steering(d):
+    return 0.4 * max(math.exp(-((d - apex + 70) / 35) ** 2) for apex, _ in CORNERS)
+
+
 def write_sidecars(base, samples_by_lap):
     """Podwozie gracza (zuzycie opon) i pogoda - syntetyczne, tylko --stint."""
     rate = {"fl": 0.012, "fr": 0.009, "rl": 0.010, "rr": 0.008}      # bieznika na okrazenie
@@ -138,7 +160,7 @@ def write_sidecars(base, samples_by_lap):
             for et, d, v, thr, brk in samples:
                 row = dict.fromkeys(CHASSIS_FIELDS, 0.0)
                 row.update(wall=1793440000.0 + et, session_et=et, car_et=et, lap=lap + 1, lap_dist=d,
-                           speed=v, throttle=thr, brake=brk, az=9.81 * (brk - 0.4 * thr))
+                           speed=v, throttle=thr, brake=brk, steering=steering(d), az=9.81 * (brk - 0.4 * thr))
                 for i, wh in enumerate(WHEELS):
                     row[f"{wh}_wear"] = 1.0 - (lap + d / TRACK_LEN) * rate[wh]
                     row[f"{wh}_load"] = 3500.0
@@ -218,6 +240,7 @@ def main(argv=None):
                                for s in samples]
                     total_t *= k
                     if name == meta["player"]:
+                        samples = [(*s[:3], *pedals(lap, s[1], s[3], s[4])) for s in samples]
                         mine.append((lap, samples))
                 # niewielka roznica czasu okrazenia miedzy kierowcami
                 resampled.append((name, samples))

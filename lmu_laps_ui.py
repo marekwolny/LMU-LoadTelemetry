@@ -1,7 +1,8 @@
 """Zakladka "Laps & tyres": stinty z zuzyciem opon, rownosc okrazen, warunki w sesjach toru.
 
 Sesja:  "stint & tyres" - karty stintow, wykres czasu i bieznika, lista okrazen (z pogoda),
-        "corner consistency" - kazde okrazenie x kazdy zakret, kolor = strata do Twojego najlepszego.
+        "corner consistency" - kazde okrazenie x kazdy zakret, kolor = strata do Twojego najlepszego,
+        "driving technique" - odjecia gazu, puszczanie hamulca i powtarzalnosc w kazdym zakrecie.
 Tor:    wszystkie sesje obok siebie: tempo, zuzycie opon i warunki na torze.
 """
 
@@ -12,6 +13,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import lmu_laps
+import lmu_technique
 import lmu_theme
 from lmu_view import FONT, MapView, fmt_lap, short
 
@@ -20,14 +22,20 @@ WARN = "#c93400"
 GOOD, MID, BAD = "#c9efd3", "#ffffff", "#ffb3ad"
 TYRE_COL = ("#007aff", "#ff3b30", "#28b14c", "#af52de")
 KINDS = {"out": "out lap", "in": "in lap", "in/out": "in + out", "fly": "timed"}
-VIEWS = ("stint & tyres", "corner consistency")
+VIEWS = ("stint & tyres", "corner consistency", "driving technique")
 STINT_COLS = {"stint": ("Stint", 48), "lap": ("Lap", 44), "kind": ("Type", 70), "time": ("Time", 82),
               "gap": ("Gap to best", 84), "fuel": ("Fuel [L]", 62), "ve": ("Energy [%]", 74),
               "left": ("Tread left FL FR RL RR [%]", 176), "wear": ("Worst wear [%]", 96),
               "temp": ("Tyre temp FL FR RL RR [°C]", 172), "track": ("Track [°C]", 72), "wet": ("Wet [%]", 58)}
 TRACK_COLS = {"date": ("Session", 150), "best": ("Best", 82), "pace": ("Median", 82), "std": ("Spread ±", 70),
               "laps": ("Clean laps", 76), "wear": ("Worst wear / lap", 112), "slope": ("Pace change / lap", 118),
-              "track": ("Track [°C]", 90), "air": ("Air [°C]", 66), "wet": ("Wet [%]", 62), "rain": ("Rain [%]", 64)}
+              "track": ("Track [°C]", 90), "air": ("Air [°C]", 66), "wet": ("Wet [%]", 62), "rain": ("Rain [%]", 64),
+              "lifts": ("Throttle lifts / lap", 124), "rough": ("Rough brake releases", 134),
+              "brk": ("Brake point ±", 90)}
+TECH_COLS = {"corner": ("Corner", 66), "lifts": ("Lift on exit", 84), "deep": ("Lift depth", 78),
+             "rel": ("Release", 64), "sudden": ("Sudden", 64), "again": ("Pressed again", 100),
+             "held": ("Brake in turn", 96), "brk": ("Brake point ±", 98), "vmin": ("Slowest", 76),
+             "vsd": ("Its speed ±", 84), "full": ("Full throttle ±", 104)}
 
 
 class LapsTab:
@@ -63,6 +71,7 @@ class LapsTab:
         self.tree = ttk.Treeview(self.table, show="headings", selectmode="browse")
         self.tree.tag_configure("skip", foreground=MUTED)
         self.tree.tag_configure("best", background="#fff5d6")
+        self.tree.bind("<Double-1>", self._tech_double)
         self._scrolled(self.table, self.tree)
         self.heat_box = ttk.Frame(f)
         self.heat = tk.Canvas(self.heat_box, background=CARD, highlightthickness=0)
@@ -70,6 +79,7 @@ class LapsTab:
         self.heat.bind("<Double-1>", self._heat_double)
         self.heat.bind("<MouseWheel>", lambda e: self.heat.yview_scroll(-1 if e.delta > 0 else 1, "units"))
         self._heat_geo = None
+        self._tech_geo: dict = {}        # wiersz -> odcinek toru
 
     # ------------------------------------------------------------ pomocnicze
     def _combo(self, bar, var, values, width):
@@ -118,6 +128,17 @@ class LapsTab:
             self.tree.heading(c, text=text)
             self.tree.column(c, width=width, minwidth=width, anchor="center", stretch=False)
         self.tree.delete(*self.tree.get_children())
+
+    def _clear_cards(self):
+        for c in self.cards.winfo_children():
+            c.destroy()
+
+    def _add_card(self, lines):
+        card = self.app._card(self.cards, padding=(14, 8))
+        card.pack(side="left", padx=(0, 8), fill="y")
+        for txt, col, bold in lines:
+            tk.Label(card, text=txt, background=CARD, foreground=col, anchor="w",
+                     font=(FONT, 10 if bold else 9, "bold" if bold else "normal")).pack(anchor="w")
 
     # ------------------------------------------------------------ dane (w tle)
     def reset(self):
@@ -189,6 +210,8 @@ class LapsTab:
         self.cur = (d, laps)
         if self.view.get() == VIEWS[1]:
             self._fill_heat(d, laps)
+        elif self.view.get() == VIEWS[2]:
+            self._fill_tech(d, laps)
         else:
             self._fill_stints(d, laps)
 
@@ -204,12 +227,9 @@ class LapsTab:
         note.append("Pace change = how much slower each next lap is (traffic laps matter little); "
                     "burning fuel makes the car faster, so real tyre wear costs a bit more.")
         self.info.configure(text="  ".join(note), foreground=MUTED)
-        for c in self.cards.winfo_children():
-            c.destroy()
+        self._clear_cards()
         sts = [s for s in lmu_laps.stints(laps, self._limit()) if s["clean"] or s["wear"]]
         for s in sts[-5:]:
-            card = self.app._card(self.cards, padding=(14, 8))
-            card.pack(side="left", padx=(0, 8), fill="y")
             lines = [(f"Stint {s['stint']}  ·  {s['laps']} lap{'s' if s['laps'] != 1 else ''}", TEXT, True)]
             if s["pace"]:
                 lines.append((f"average {fmt_lap(s['pace'])}", TEXT, False))
@@ -221,9 +241,7 @@ class LapsTab:
             if s["laps_left"] is not None:
                 lines.append((f"{lmu_laps.WH[s['worst']].upper()} reaches {self._limit() * 100:.0f}% in "
                               f"≈ {s['laps_left']:.0f} laps", TEXT, False))
-            for txt, col, bold in lines:
-                tk.Label(card, text=txt, background=CARD, foreground=col, anchor="w",
-                         font=(FONT, 10 if bold else 9, "bold" if bold else "normal")).pack(anchor="w")
+            self._add_card(lines)
         self._columns(STINT_COLS)
         ok = lmu_laps.clean_laps(laps)
         best = min(ok, key=lambda l: l["time"], default=None)
@@ -351,6 +369,63 @@ class LapsTab:
             self.app.root.update_idletasks()
             self.app.chart.zoom_to(self._heat_geo[i], self._heat_geo[i + 1])
 
+    # ------------------------------------------------------------ technika
+    def _fill_tech(self, d, laps):
+        if self.driver.get() != d["me"]:
+            return self._message("Pedal technique is measured for your own car only: rivals' pedals arrive "
+                                 "too rarely online. Pick yourself in the driver list.", WARN)
+        s = lmu_technique.summary(lmu_laps.clean_laps(laps), d["names"], d["cuts"])
+        if not s or not s["corners"]:
+            return self._message("No clean timed lap with complete pedal data in this recording.", WARN)
+
+        def worst(key, text):
+            c = max(s["corners"], key=lambda c: c[key] or 0)
+            return (f"worst: {c['name']} ({text(c)})", TEXT, False) if c[key] else ("no weak corner", MUTED, False)
+
+        self._clear_cards()
+        n = s["laps"]
+        self._add_card([("Throttle lifts on exit", TEXT, True),
+                        (f"{s['lifts']:.1f} per lap", TEXT, False),
+                        worst("lift_laps", lambda c: f"{c['lift_laps']} of {c['n']} laps"),
+                        (f"best run without a lift: {s['run']} lap{'s' if s['run'] != 1 else ''} (goal: 5)",
+                         MUTED, False)])
+        self._add_card([("Brake release", TEXT, True),
+                        (f"{100 * (1 - s['rough'] / s['brakings']):.0f}% of {s['brakings']} brakings smooth",
+                         TEXT, False),
+                        worst("rough", lambda c: f"{c['rough']} of {c['n']} rough"),
+                        (f"sudden: {s['sudden']}   pressed again: {s['again']}", MUTED, False)])
+        self._add_card([("Repeatability in a typical corner", TEXT, True),
+                        (f"brake point ±{s['brk_sd']:.1f} m, slowest point ±{s['vmin_sd']:.1f} km/h"
+                         if s["brk_sd"] is not None else "needs at least 3 clean laps", TEXT, False),
+                        worst("brk_sd", lambda c: f"brake point ±{c['brk_sd']:.1f} m"), ("", MUTED, False)])
+        self.info.configure(foreground=MUTED, text=(
+            f"{n} clean lap{'s' if n != 1 else ''}.  Lift = the throttle drops by 10 points or more and comes "
+            "back before full throttle is held for 1.5 s: you picked it up too early.  Sudden release = 60% of "
+            "the peak pressure gone within 0.2 s.  Brake in turn = pressure at big steering, keep it under 10%.  "
+            "Orange = where to start.  Double-click a corner = show it on the charts."))
+        self._columns(TECH_COLS)
+        self.tree.tag_configure("work", foreground=WARN)
+        score = {c["name"]: c["lift_laps"] + c["rough"] + ((c["held"] or 0) > lmu_technique.HELD) * c["n"] / 2
+                 for c in s["corners"]}
+        first = [k for k in sorted(score, key=score.get, reverse=True)[:2] if score[k] > 0]
+        sd = lambda x, unit: f"±{x:.1f} {unit}" if x is not None else ""
+        self._tech_geo = {}
+        for c in s["corners"]:
+            iid = self.tree.insert("", "end", tags=("work",) if c["name"] in first else (), values=(
+                c["name"], f"{c['lift_laps']} of {c['n']}", f"-{c['lift_max'] * 100:.0f}%" if c["lifts"] else "",
+                f"{c['rel']:.2f} s", f"{c['sudden']} of {c['n']}", f"{c['again']} of {c['n']}",
+                f"{c['held'] * 100:.0f}%" if c["held"] is not None else "", sd(c["brk_sd"], "m"),
+                f"{c['vmin']:.0f} km/h", sd(c["vmin_sd"], "km/h"), sd(c["full_sd"], "m")))
+            self._tech_geo[iid] = (max(0.0, c["d0"] - 50), min(c["d1"] + 100, d["cuts"][-1]))
+        self._layout(self.cards, self.table)
+
+    def _tech_double(self, e):
+        span = self._tech_geo.get(self.tree.identify_row(e.y))
+        if span and self.tree["columns"] == tuple(TECH_COLS):
+            self.app.vnb.select(1)
+            self.app.root.update_idletasks()
+            self.app.chart.zoom_to(*span)
+
     # ------------------------------------------------------------ caly tor
     def _fill_track(self, info):
         self._columns(TRACK_COLS)
@@ -367,6 +442,7 @@ class LapsTab:
             n += 1
             st = max(lmu_laps.stints(laps, self._limit()), key=lambda s: s["clean"])
             w = d.get("weather")
+            te = lmu_technique.summary(ok)
             self.tree.insert("", "end", values=(
                 f"{si['session']} {si['dt']:%d.%m %H:%M}", fmt_lap(min(l["time"] for l in ok)),
                 fmt_lap(c["median"]) if c else "", f"{c['std']:.3f}" if c else "", len(ok),
@@ -374,9 +450,13 @@ class LapsTab:
                 f"{st['slope']:+.3f} s" if st["slope"] is not None else "",
                 (f"{w['track_min']:.0f}–{w['track_max']:.0f}" if w else ""),
                 f"{w['air']:.0f}" if w and w["air"] is not None else "",
-                f"{w['wet'] * 100:.0f}" if w else "", f"{w['rain'] * 100:.0f}" if w else ""))
+                f"{w['wet'] * 100:.0f}" if w else "", f"{w['rain'] * 100:.0f}" if w else "",
+                f"{te['lifts']:.1f}" if te else "",
+                f"{100 * te['rough'] / te['brakings']:.0f}%" if te and te["brakings"] else "",
+                f"±{te['brk_sd']:.1f} m" if te and te["brk_sd"] is not None else ""))
         self.info.configure(foreground=MUTED, text=(
             "Your sessions on this track side by side: compare pace only between sessions with similar "
             "conditions. Wear and pace change come from the longest stint. Conditions are stored by the "
-            "new recorder only." if n else "None of your sessions on this track has a complete timed lap."))
+            "new recorder only. The last three columns show whether your pedal training works: lower is better."
+            if n else "None of your sessions on this track has a complete timed lap."))
         self._layout(self.table)

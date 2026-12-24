@@ -4,6 +4,7 @@ Z nagrania (<stem>.csv.gz) dla kazdego kierowcy: czas okrazenia, czasy odcinkow 
 paliwo, rodzaj okrazenia (wyjazdowe / pomiarowe / zjazdowe), numer stintu.
 Z <stem>.chassis.csv.gz (tylko auto gracza): zuzycie, temperatura i cisnienie opon.
 Z <stem>.weather.csv: temperatura toru i powietrza, deszcz, mokrosc toru.
+Technika na pedalach (tylko auto gracza): lmu_technique.
 Cache: analysis/_laps/<stem>.json.
 """
 
@@ -16,7 +17,9 @@ import math
 import statistics
 from pathlib import Path
 
-VERSION = 1
+import lmu_technique
+
+VERSION = 2
 WH = ("fl", "fr", "rl", "rr")
 CLEAN = 1.07            # okrazenia wolniejsze niz najlepsze * CLEAN nie licza sie do statystyk
 NEW_SET = 0.02          # wzrost pozostalego bieznika o tyle = nowy komplet opon
@@ -299,6 +302,9 @@ def scan(path: Path, track_len: float, names: list[str], cuts: list[float], play
             t = tyres.get(l["lap"])
             if t:
                 l["tyres"] = t
+    if me:
+        data = (lmu_technique.read(ch, _open) if ch else None) or lmu_technique.read(path, _open, me)
+        lmu_technique.scan(data, drivers[me]["laps"], track_len)
     return {"drivers": drivers, "me": me, "names": names, "cuts": cuts, "weather": weather_summary(wx)}
 
 

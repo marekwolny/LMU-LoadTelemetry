@@ -133,6 +133,13 @@ Everything lives in **one window**, and you browse results inside the app (no br
     lap list with fuel, tyre temperatures and track conditions. *Corner consistency*: every lap × every
     corner, coloured by the loss to your own best there. Any driver can be picked; tyre data exists for
     your own car only. On a track row: your sessions side by side with their conditions,
+  - **Driving technique** (in *Laps & tyres*, your own car only): three measurements for pedal training,
+    per corner over all clean laps. *Throttle lifts on exit*: the pedal drops by 10 points or more and
+    comes back before full throttle is held for 1.5 s (gear changes and TC don't count). *Brake release*:
+    how long it takes, how often 60% of the pressure is gone within 0.2 s, how often you press again, and
+    the pressure left at big steering (aim for under 10%). *Repeatability*: spread of the brake point,
+    slowest speed and full-throttle point. The track row shows the same per session, so you can see
+    whether training works. Works on older recordings too,
   - **Replay of two laps**: **▶ Replay** under the track map starts both compared cars together, with
     speed control, a time slider and the gap in metres and seconds. Zoomed charts replay just that corner.
 - **Weather**: new recordings store track and air temperature, rain and track wetness every 5 s
@@ -357,6 +364,7 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `ai_coach.py` | AI brief generator (`ai_brief.md`) |
 | `track_analysis.py` | per-track analysis: 3 best laps + faster/sector filter |
 | `lmu_laps.py`, `lmu_laps_ui.py` | all laps: corner times, stints, tyre wear, weather + the Laps & tyres tab |
+| `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
 | `lmu_replay.py` | replay of two laps on the track map |
 | `to_motec.py` | export of a session to MoTeC i2 (`.ld` + `.ldx`) |
 | `tests/` | tests on synthetic data: `python -m unittest discover -s tests` |
