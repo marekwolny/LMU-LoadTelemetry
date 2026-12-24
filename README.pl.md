@@ -151,6 +151,9 @@ W raporcie HTML:
   nagraniach.
 - **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
   w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
+- **Mniejsze okno i skalowanie Windows** — paski narzędzi zawijają się do drugiego wiersza, szerokie
+  tabele mają poziomy pasek przewijania, a w bardzo niskim oknie najpierw znikają wykresy biegów i linii
+  (wszystkie widać na pełnym ekranie). Szerokość listy sesji zmienisz, przeciągając podział; zapisuje się.
 - **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
   (`*.weather.csv`).
 

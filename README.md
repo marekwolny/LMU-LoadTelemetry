@@ -147,6 +147,10 @@ Everything lives in **one window**, and you browse results inside the app (no br
 - **HTML report** opens the full report in the browser; **TinyPedal** exports the lap of the
   selected driver (or yours); **Export to MoTeC** exports their whole session.
 
+The window adapts to its width and to Windows display scaling: toolbars wrap to a second row, wide
+tables get a horizontal scrollbar, and very low chart windows hide the gear and line charts first
+(use **⛶ Full screen** to see them all). Drag the divider to resize the session list; its width is saved.
+
 Settings (driver, rival filter, options) are saved in `lmu_app_settings.json`.
 Session reports go to `analysis/<file name>/`, the track report to `analysis/track_<track>/`.
 

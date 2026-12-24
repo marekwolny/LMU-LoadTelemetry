@@ -320,7 +320,7 @@ class ChartView(tk.Frame):
               ("LINE [m]  top = left edge, bottom = right  ·  black dashed = optimum "
                "(fastest driver on each segment)",
                "side", "line", 1.7, "#eef5ea")]
-    ML, MR, MT, MB, GAP = 58, 14, 44, 24, 10
+    ML, MR, MT, MB, GAP = 58, 14, 52, 24, 14       # w odstepie nad panelem miesci sie jego tytul
     LANE = (18, 38)          # pasek odcinkow nad wykresami (y od-do)
     SEG_MODES = ["braking", "corners", "every 200 m", "every 100 m", "every 50 m"]
     SORTS = ["in order", "biggest loss", "biggest gain"]
@@ -343,6 +343,10 @@ class ChartView(tk.Frame):
         self.cmp = tk.Canvas(self, background=self.BAR, highlightthickness=0, height=64)
         self.cmp.pack(fill="x")
         self.cmp.bind("<Configure>", lambda e: self._update_cmp())
+        k = max(1.0, self.winfo_fpixels("1i") / 96)       # skalowanie Windows: marginesy rosna z czcionka
+        self.ML, self.MR, self.MT, self.MB, self.GAP = (round(x * k) for x in
+                                                        (self.ML, self.MR, self.MT, self.MB, self.GAP))
+        self.LANE = tuple(round(x * k) for x in self.LANE)
         self._stats_cache = {}
         self._job = None          # zaplanowane odswiezenie (laczy wiele zdarzen w jedna klatke)
         self._job_full = False
@@ -363,8 +367,8 @@ class ChartView(tk.Frame):
         for txt, step in (("◀", -1), ("▶", 1)):
             ttk.Button(tools, text=txt, width=3,
                        command=lambda s=step: self.step_segment(s)).pack(side="left", padx=(0, 2))
-        self.seg_info = tk.Label(tools, background=C_CARD, foreground=C_MUTED, font=(FONT, 8))
-        self.seg_info.pack(side="left", padx=8)
+        self.seg_info = tk.Label(tools, background=C_CARD, foreground=C_MUTED, font=(FONT, 8), anchor="w")
+        self.seg_info.pack(side="left", padx=8, fill="x", expand=True)
         self.chipcv = tk.Canvas(self, background=C_CARD, highlightthickness=0, height=44)
         self.chipcv.pack(fill="x", padx=6, pady=(3, 6))
         self.chipcv.bind("<Configure>", lambda e: self._build_chips())
@@ -502,12 +506,16 @@ class ChartView(tk.Frame):
     def _panels(self):
         w, h = self.cv.winfo_width(), self.cv.winfo_height()
         spec = self._active_panels()
+        # za nisko na wszystkie panele: chowamy najmniej wazne zamiast ucinac dol wykresu
+        for key in ("gear", "side"):
+            if h - self.MT - self.MB < len(spec) * (22 + self.GAP):
+                spec = [p for p in spec if p[1] != key]
         total = sum(p[3] for p in spec)
         avail = h - self.MT - self.MB - self.GAP * (len(spec) - 1)
         y = self.MT
         out = []
         for title, key, kind, weight, bg in spec:
-            ph = max(28, avail * weight / total)
+            ph = 22 + max(0, avail - 22 * len(spec)) * weight / total
             lo, hi = self._yrange(key, kind)
             out.append(dict(title=title, key=key, kind=kind, bg=bg, l=self.ML, t=y,
                             r=w - self.MR, b=y + ph, lo=lo, hi=hi))
@@ -651,7 +659,7 @@ class ChartView(tk.Frame):
                 title += f"  vs {short(self.base, 20)}   (up = slower, down = faster)"
             if p["key"] in ("thr", "brk") and any(n in self.a.estimated for n in self.selected):
                 title += "   ·  dashed = rebuilt from speed (online rival inputs are delayed)"
-            cv.create_text(p["l"] + 6, p["b"] - 3, anchor="sw", text=title, fill=C_MUTED,
+            cv.create_text(p["l"] + 2, p["t"], anchor="sw", text=title, fill=C_MUTED,
                            font=(FONT, 8, "bold"))
         zoomed = self.x0 > 0.5 or self.x1 < self.a.track_len - 0.5
         if zoomed:
@@ -793,9 +801,10 @@ class ChartView(tk.Frame):
     def _side(self, name, t, x, right=False):
         cv, a = self.cmp, self.a
         y = 17
+        chars = 22 if cv.winfo_width() > 620 else 10 if cv.winfo_width() > 430 else 0
         if not right:
             cv.create_rectangle(x, y - 5, x + 10, y + 5, fill=a.colors[name], outline="")
-            x = self._runs(x + 16, y, [(short(name, 22), C_TEXT, (FONT, 9, "bold"))])
+            x = self._runs(x + 16, y, [(short(name, chars) if chars else "", C_TEXT, (FONT, 9, "bold"))])
             tid = cv.create_text(x + 14, y, text=fmt_lap(t), anchor="w", fill=C_TEXT,
                                  font=("Consolas", 11, "bold"))
             bx = cv.bbox(tid)
@@ -807,7 +816,7 @@ class ChartView(tk.Frame):
         bx = cv.bbox(tid)
         r = round_rect(cv, bx[0] - 7, bx[1] - 2, bx[2] + 7, bx[3] + 2, 7, fill=C_CARD, outline="")
         cv.tag_raise(tid, r)
-        nid = cv.create_text(bx[0] - 14, y, text=short(name, 22), anchor="e", fill=C_TEXT,
+        nid = cv.create_text(bx[0] - 14, y, text=short(name, chars) if chars else "", anchor="e", fill=C_TEXT,
                              font=(FONT, 9, "bold"))
         nb = cv.bbox(nid)
         cv.create_rectangle(nb[0] - 16, y - 5, nb[0] - 6, y + 5, fill=a.colors[name], outline="")
@@ -956,7 +965,7 @@ class ChartView(tk.Frame):
             sgn = -1 if srt == "biggest loss" else 1
             order.sort(key=lambda k: sgn * vals[k] if vals[k] is not None else 1e9)
         act = self._seg_index()
-        compact = len(segs) > 24
+        compact = len(segs) > 24 or self.winfo_height() < 560      # niskie okno: miejsce dla wykresow
         W = cv.winfo_width()
         if W < 50:
             return

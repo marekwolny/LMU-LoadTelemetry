@@ -149,8 +149,10 @@ class LmuApp:
         self.voice = lmu_engineer.Voice()
         self.vr_win = None
         self.root.title("LMU Telemetry")
-        self.root.geometry("1440x900")
-        self.root.minsize(1100, 700)
+        self.scale = k = lmu_theme.scale(self.root)
+        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        self.root.geometry(f"{min(round(1440 * k), sw)}x{min(round(900 * k), sh)}")
+        self.root.minsize(min(round(1100 * k), sw), min(round(700 * k), sh - 80))
         self.q: queue.Queue = queue.Queue()
         self.sessions = {}        # stem -> info
         self.tracks = {}          # track -> info
@@ -162,6 +164,7 @@ class LmuApp:
         self.rec_started = None
         self.rec_error = None
         self.last_saved = None
+        self.fullscreen = False
         self.busy = None          # opis trwajacej operacji albo None
         self.batch = []           # kolejka "analizuj nowe"
         self.settings = read_json(SETTINGS)
@@ -199,6 +202,10 @@ class LmuApp:
                  background=C_BG, foreground=C_MUTED, font=(FONT, 10)).pack(side="left", pady=(14, 0))
         self.pill = ttk.Label(header, text="● Ready", style="PillOk.TLabel")
         self.pill.pack(side="right", padx=18, pady=(12, 0))
+        ttk.Button(header, text="Recordings folder",
+                   command=lambda: self._open_path(RECORDS)).pack(side="right", pady=(12, 0))
+        self.btn_probe = ttk.Button(header, text="Test connection", command=self.run_probe)
+        self.btn_probe.pack(side="right", padx=(0, 8), pady=(12, 0))
         self.header_line = tk.Frame(self.root, height=0, background=C_BG)
         self.header_line.pack(fill="x")
 
@@ -243,6 +250,50 @@ class LmuApp:
         body.add(right, weight=3)
         self._build_library(left)
         self._build_viewer(right)
+        self._sash = self.settings.get("sash")
+        body.bind("<Map>", lambda e: self.root.after_idle(self._place_sash))
+        body.bind("<ButtonRelease-1>", lambda e: self._keep_sash())
+        self._fit_layout()
+
+    def _place_sash(self):
+        """Szerokosc biblioteki: ostatnio ustawiona albo taka, by miescily sie jej kolumny."""
+        if self.fullscreen or len(self.body.panes()) < 2:
+            return
+        self.root.update_idletasks()
+        w = self.body.winfo_width()
+        want = self._sash if isinstance(self._sash, int) else round(410 * self.scale)
+        self.body.sashpos(0, max(round(200 * self.scale), min(want, round(w * 0.31))))
+
+    def _keep_sash(self):
+        if not self.fullscreen and len(self.body.panes()) == 2:
+            pos = self.body.sashpos(0)
+            if pos != self._sash:
+                self._sash = pos
+                self.save_settings()
+
+    def _fit_layout(self):
+        """Paski, opisy, tabele i zakladki dopasowane do szerokosci okna i skalowania Windows."""
+        lmu_theme.fit_tabs(self.vnb, FONT)
+        for bar in (self.acts, self.track_opts):
+            lmu_theme.flow(bar)
+        for page in map(self.root.nametowidget, self.vnb.tabs()):
+            for w in page.winfo_children():         # opisy i paski narzedzi u gory zakladki
+                if isinstance(w, (tk.Label, ttk.Label)):
+                    lmu_theme.autowrap(w)
+                elif isinstance(w, ttk.Frame) and w.pack_slaves() and all(
+                        s.pack_info()["side"] != "top" and not s.pack_info()["expand"]
+                        and not isinstance(s, (ttk.Treeview, ttk.Scrollbar)) for s in w.pack_slaves()):
+                    if w.winfo_manager() == "pack" and w.pack_info()["fill"] == "x":
+                        lmu_theme.flow(w)
+        lmu_theme.flow(self.btn_batch.master)
+        lmu_theme.autowrap(self.lib_count)
+        lmu_theme.autowrap(self.fu_info)
+        lmu_theme.autowrap(self.v_sub)
+        for t in (self.lib, self.board, self.brk, self.cls_tree, self.su_tree, self.hd_tree, self.fu_tree):
+            for c in ("#0", *t["columns"]):
+                t.column(c, width=round(int(t.column(c, "width")) * self.scale))
+            if t is not self.lib:
+                lmu_theme.hscroll(t)
 
     # ================================================================ pasek nagrywania
     def _build_rec_bar(self, parent):
@@ -262,7 +313,7 @@ class LmuApp:
                                  font=(FONT, 9), justify="left",
                                  text="Start LMU, get on track or play a replay and click "
                                       "Record. All cars are recorded.")
-        self.rec_hint.grid(row=1, column=2, sticky="w")
+        self.rec_hint.grid(row=1, column=2, sticky="we")
         tools = ttk.Frame(card, style="White.TFrame")
         tools.grid(row=0, column=3, rowspan=2, sticky="e")
         self.auto_analyze_var = tk.BooleanVar(value=self.settings.get("auto_analyze", True))
@@ -278,11 +329,17 @@ class LmuApp:
         ttk.Label(tools, text="Hz:", style="WMuted.TLabel").pack(side="left")
         self.hz_var = tk.StringVar(value=str(self.settings.get("hz", "30")))
         ttk.Combobox(tools, textvariable=self.hz_var, width=4, state="readonly",
-                     values=["30", "60", "100"]).pack(side="left", padx=(4, 12))
-        self.btn_probe = ttk.Button(tools, text="Test connection", command=self.run_probe)
-        self.btn_probe.pack(side="left")
-        ttk.Button(tools, text="Recordings folder",
-                   command=lambda: self._open_path(RECORDS)).pack(side="left", padx=(8, 0))
+                     values=["30", "60", "100"]).pack(side="left", padx=(4, 0))
+        lmu_theme.autowrap(self.rec_hint)
+
+        def fit(e):
+            """Przelaczniki obok opisu nagrania, a gdy sie nie mieszcza - w drugim wierszu."""
+            used = self.btn_rec.winfo_reqwidth() + self.rec_timer.winfo_reqwidth() + tools.winfo_reqwidth() + 60
+            if e.width - used < 240 * self.scale:
+                tools.grid(row=2, column=0, columnspan=4, rowspan=1, sticky="w", pady=(8, 0))
+            else:
+                tools.grid(row=0, column=3, columnspan=1, rowspan=2, sticky="e", pady=0)
+        card.bind("<Configure>", fit)
 
     # ================================================================ biblioteka
     def _build_library(self, f):
@@ -502,15 +559,15 @@ class LmuApp:
         ttk.Button(cmp, text="↔ swap", command=self._swap_compare).pack(side="left")
         for cb in (self.focus_combo, self.base_combo):
             cb.bind("<<ComboboxSelected>>", lambda e: self._on_compare())
-        self.btn_full = ttk.Button(cmp, text="⛶ Full screen", command=self.toggle_fullscreen)
-        self.btn_full.pack(side="right")
-        ttk.Button(cmp, text="Whole track", command=lambda: self.chart.reset_zoom()).pack(
-            side="right", padx=(0, 8))
         self.map_delta_var = tk.BooleanVar(value=self.settings.get("map_delta", True))
         ttk.Checkbutton(cmp, text="map: gain / loss", variable=self.map_delta_var,
-                        command=self._on_compare).pack(side="right", padx=(0, 12))
+                        command=self._on_compare).pack(side="right", padx=(12, 0))
         bar = ttk.Frame(f)
         bar.pack(fill="x", pady=(0, 6))
+        self.btn_full = ttk.Button(bar, text="⛶ Full screen", command=self.toggle_fullscreen)
+        self.btn_full.pack(side="right")
+        ttk.Button(bar, text="Whole track", command=lambda: self.chart.reset_zoom()).pack(
+            side="right", padx=(8, 8))
         self.legend = tk.Frame(bar, background=C_BG)
         self.legend.pack(side="left", fill="x", expand=True)
         pane = ttk.PanedWindow(f, orient="horizontal")
@@ -841,16 +898,21 @@ class LmuApp:
             else:
                 w.configure(command=self._fuel_changed)
                 w.bind("<KeyRelease>", lambda e: self._fuel_changed())
-        for text, var in (("in lap (qualifying)", self.fu_inlap),
+        laps = W()
+        laps.pack(anchor="w", pady=(6, 0))
+        for text, var in (("in lap (quali)", self.fu_inlap),
                           ("formation lap (race)", self.fu_form)):
-            ttk.Checkbutton(left, text=text, variable=var, style="Card.TCheckbutton",
-                            command=self._fuel_changed).pack(anchor="w", pady=(4, 0))
+            ttk.Checkbutton(laps, text=text, variable=var, style="Card.TCheckbutton",
+                            command=self._fuel_changed).pack(side="left", padx=(0, 10))
         tk.Frame(left, background=C_LINE, height=1).pack(fill="x", pady=8)
-        lbl(left, "Fuel to add", fg=C_MUTED, font=(FONT, 10)).pack(anchor="w")
-        self.fu_total = lbl(left, "—", fg=C_ACCENT, font=(FONT, 26, "bold"))
+        res, big = W(), W()             # wynik po lewej, z czego sie sklada - po prawej
+        res.pack(fill="x")
+        big.pack(in_=res, side="left", anchor="n")
+        lbl(big, "Fuel to add", fg=C_MUTED, font=(FONT, 10)).pack(anchor="w")
+        self.fu_total = lbl(big, "—", fg=C_ACCENT, font=(FONT, 26, "bold"))
         self.fu_total.pack(anchor="w")
-        self.fu_parts = lbl(left, "", justify="left", wraplength=300)
-        self.fu_parts.pack(anchor="w", pady=(4, 0))
+        self.fu_parts = lbl(left, "", justify="left", wraplength=round(200 * self.scale))
+        self.fu_parts.pack(in_=res, side="left", anchor="n", padx=(16, 0))
         self.fu_game = lbl(left, "", justify="left", wraplength=300, fg=C_WARN)
         self.fu_game.pack(anchor="w", pady=(8, 0))
         tk.Frame(left, background=C_LINE, height=1).pack(fill="x", pady=8)
@@ -879,7 +941,7 @@ class LmuApp:
         cols = ("lap", "kind", "time", "fuel", "ve", "start")
         self.fu_tree = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse")
         self.fu_tree.heading("#0", text="Session / stint")
-        self.fu_tree.column("#0", width=230, stretch=False)
+        self.fu_tree.column("#0", width=160, stretch=False)
         for c, (text, width) in {"lap": ("Lap", 50), "kind": ("Type", 110),
                                  "time": ("Time", 80), "fuel": ("Fuel [L]", 90),
                                  "ve": ("Energy [%]", 90), "start": ("At start [L]", 100)}.items():
@@ -1316,7 +1378,7 @@ class LmuApp:
                  font=(FONT, 10, "bold")).pack(anchor="w")
         for txt, col in lines:
             tk.Label(card, text=txt, background=C_CARD, foreground=col, font=(FONT, 9),
-                     justify="left").pack(anchor="w")
+                     justify="left", anchor="w").pack(fill="x")
 
     def _fill_handling(self):
         cur = getattr(self, "_hd_cur", None)
@@ -1694,7 +1756,7 @@ class LmuApp:
                 "ideal", "laps", "sess")
         self.cls_tree = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse")
         self.cls_tree.heading("#0", text="Class / car")
-        self.cls_tree.column("#0", width=190, stretch=False)
+        self.cls_tree.column("#0", width=150, stretch=False)
         for c, (text, width, anchor) in {
             "pos": ("#", 34, "center"), "driver": ("Driver", 190, "w"),
             "car": ("Car / team", 210, "w"), "best": ("Best", 82, "center"),
@@ -1899,7 +1961,7 @@ class LmuApp:
         t.configure(displaycolumns=[c for c in t["columns"] if c not in hide])
         wide = view == "time + gap"
         for i, k in enumerate(KS, 1):
-            t.column(k, width=150 if wide else 62)
+            t.column(k, width=round((150 if wide else 62) * self.scale))
             t.heading(k, text=f"S{i}" + (("  (you vs them)" if to_me else "  (gap)") if wide else ""))
         for i in (1, 2, 3):
             t.heading(f"d{i}", text=f"Δ S{i}" + (" you vs them" if to_me else
@@ -1939,7 +2001,6 @@ class LmuApp:
         self.root.bind("<Control-l>", lambda e: self.toggle_log())
         self.root.bind("<F11>", lambda e: self.toggle_fullscreen())
         self.root.bind("<Escape>", lambda e: self.fullscreen and self.toggle_fullscreen())
-        self.fullscreen = False
         ttk.Style().layout("Full.TNotebook.Tab", [])
 
     def toggle_fullscreen(self):
@@ -1971,6 +2032,7 @@ class LmuApp:
             self.v_body.pack_configure(pady=(8, 0))
             self.vnb.configure(style="TNotebook")
             self.btn_full.configure(text="⛶ Full screen")
+            self.root.after_idle(self._place_sash)
             if getattr(self, "_log_before_full", False) and not self.log_visible:
                 self.toggle_log(save=False)
 
@@ -1986,6 +2048,7 @@ class LmuApp:
                 "map_delta": bool(self.map_delta_var.get()),
                 "hz": self.hz_var.get(),
                 "replay_speed": self.replay.speed.get(),
+                "sash": self._sash,
                 **self.laps_tab.settings(),
                 "seg_mode": self.chart.seg_mode.get(),
                 "cls_mode": self.cls_mode.get(),

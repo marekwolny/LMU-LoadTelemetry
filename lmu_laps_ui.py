@@ -52,7 +52,7 @@ class LapsTab:
         self.driver = tk.StringVar()
         self.limit = tk.StringVar(value=str(app.settings.get("laps_limit", "60")))
         ttk.Label(bar, text="Show:", style="Muted.TLabel").pack(side="left")
-        self._combo(bar, self.view, VIEWS, 20)
+        self.view_cb = self._combo(bar, self.view, VIEWS, 20)
         ttk.Label(bar, text="Driver:", style="Muted.TLabel").pack(side="left")
         self.driver_cb = self._combo(bar, self.driver, (), 26)
         ttk.Label(bar, text="Change tyres at [% tread]:", style="Muted.TLabel").pack(side="left")
@@ -63,7 +63,6 @@ class LapsTab:
         sp.bind("<FocusOut>", lambda e: self._changed())
         self.info = tk.Label(f, background=BG, foreground=MUTED, anchor="w", justify="left", font=(FONT, 9))
         self.info.pack(fill="x", pady=(0, 6))
-        self.info.bind("<Configure>", lambda e: self.info.configure(wraplength=max(300, e.width - 10)))
         self.cards = ttk.Frame(f)
         self.chart = tk.Canvas(f, height=170, background=CARD, highlightthickness=0)
         self.chart.bind("<Configure>", lambda e: self._draw_chart())
@@ -78,6 +77,8 @@ class LapsTab:
         self._scrolled(self.heat_box, self.heat)
         self.heat.bind("<Double-1>", self._heat_double)
         self.heat.bind("<MouseWheel>", lambda e: self.heat.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        k = app.scale
+        self.CW, self.RH, self.LEFT, self.TOP = (round(x * k) for x in (74, 22, 150, 74))
         self._heat_geo = None
         self._tech_geo: dict = {}        # wiersz -> odcinek toru
 
@@ -117,6 +118,11 @@ class LapsTab:
             grow = w in (self.table, self.heat_box)
             w.pack(fill="both" if grow else "x", expand=grow, pady=(0, 0 if grow else 8))
 
+    def _controls(self, session):
+        """Na wierszu toru widok i kierowca nic nie zmieniaja - nie udajemy, ze dzialaja."""
+        self.view_cb.configure(state="readonly" if session else "disabled")
+        self.driver_cb.configure(state="readonly" if session else "disabled")
+
     def _message(self, text, color=MUTED):
         self.cur = None
         self._layout()
@@ -126,6 +132,7 @@ class LapsTab:
         self.tree.configure(columns=list(cols))
         for c, (text, width) in cols.items():
             self.tree.heading(c, text=text)
+            width = round(width * self.app.scale)
             self.tree.column(c, width=width, minwidth=width, anchor="center", stretch=False)
         self.tree.delete(*self.tree.get_children())
 
@@ -195,8 +202,9 @@ class LapsTab:
         if not info or any(s not in self.data for s, *_ in self._jobs(info)):
             return
         if info["kind"] == "track":
-            self.driver_cb.configure(state="disabled")
+            self._controls(False)
             return self._fill_track(info)
+        self._controls(True)
         d = self.data[info["stem"]]
         if d.get("error") or not d["drivers"]:
             return self._message("No complete laps in this recording."
@@ -317,8 +325,6 @@ class LapsTab:
                            font=(FONT, 9, "bold"))
 
     # ------------------------------------------------------------ rownosc
-    CW, RH, LEFT, TOP = 74, 22, 150, 74
-
     def _fill_heat(self, d, laps):
         c = lmu_laps.consistency(laps, d["names"])
         cv = self.heat
@@ -337,16 +343,17 @@ class LapsTab:
         self.info.configure(text=txt, foreground=MUTED)
         ok = lmu_laps.clean_laps(laps)
         rows = [l for l in laps if l.get("seg") and l in ok]
+        k = self.app.scale
         CW, RH, LEFT, TOP = self.CW, self.RH, self.LEFT, self.TOP
         worst = {x["i"] for x in top}
         for x in c["corners"]:
             cx = LEFT + x["i"] * CW + CW / 2
-            cv.create_text(cx, 13, text=short(x["name"], 10), font=(FONT, 10, "bold"),
+            cv.create_text(cx, 13 * k, text=short(x["name"], 10), font=(FONT, 10, "bold"),
                            fill=WARN if x["i"] in worst else TEXT)
-            cv.create_text(cx, 32, text=f"{x['best']:.2f}", font=(FONT, 9), fill=MUTED)
-            cv.create_text(cx, 51, text=f"±{x['std']:.2f}", font=(FONT, 9), fill=MUTED)
+            cv.create_text(cx, 32 * k, text=f"{x['best']:.2f}", font=(FONT, 9), fill=MUTED)
+            cv.create_text(cx, 51 * k, text=f"±{x['std']:.2f}", font=(FONT, 9), fill=MUTED)
         for y, t in ((13, "Corner"), (32, "Your best [s]"), (51, "Spread [s]")):
-            cv.create_text(10, y, anchor="w", text=t, font=(FONT, 9), fill=MUTED)
+            cv.create_text(10, y * k, anchor="w", text=t, font=(FONT, 9), fill=MUTED)
         for r, l in enumerate(rows):
             y = TOP + r * RH
             cv.create_text(10, y + RH / 2, anchor="w", font=(FONT, 9, "bold" if l["time"] == c["best"] else "normal"),

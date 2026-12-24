@@ -126,7 +126,7 @@ def switch(on):
     w, h = 44, 26
     track = GREEN if on else "#e3e3e8"
     kx = w - 13 if on else 13
-    return image(w, h, [
+    return image(w + 7, h, [            # 7 px odstepu od podpisu
         (lambda x, y: _sdf_box(x, y, 1, 1, w - 1, h - 1, 12), track, 1.0, 0),
         (lambda x, y: math.hypot(x - kx, y - 13.8) - 10.5, "#000000", 0.18, 3),
         (lambda x, y: math.hypot(x - kx, y - 13) - 10.5, "#ffffff", 1.0, 0),
@@ -148,8 +148,8 @@ def _button(style, name, fill, fg, font, padding, r=12, h=26):
     style.layout(name, [(el, {"sticky": "nswe", "children": [
         ("Button.padding", {"sticky": "nswe", "children": [
             ("Button.label", {"sticky": "nswe"})]})]})])
-    style.configure(name, foreground=fg, font=font, padding=padding, anchor="center")
-    style.map(name, foreground=[("disabled", shade(fg, 0.45) if fg != "#ffffff" else "#ffffff")])
+    style.configure(name, foreground=fg, font=font, padding=padding, anchor="center", width=-6)
+    style.map(name, background=[("disabled", BG)], foreground=[("disabled", shade(fg, 0.45) if fg != "#ffffff" else "#ffffff")])
 
 
 def apply(root, font):
@@ -211,7 +211,8 @@ def apply(root, font):
     for name in ("TCheckbutton", "Card.TCheckbutton"):
         style.layout(name, [("Checkbutton.padding", {"sticky": "nswe", "children": [
             ("Switch.ios", {"side": "left", "sticky": ""}),
-            ("Checkbutton.label", {"side": "left", "sticky": "w"})]})])
+            ("Checkbutton.focus", {"side": "left", "sticky": "w", "children": [
+                ("Checkbutton.label", {"sticky": "w"})]})]})])
         style.configure(name, padding=(0, 2), indicatormargin=0)
     style.configure("TCheckbutton", background=BG)
     style.configure("Card.TCheckbutton", background=CARD)
@@ -262,7 +263,7 @@ def apply(root, font):
               background=[("selected", BG)])
 
     # listy (Treeview)
-    style.configure("Treeview", rowheight=30, font=base, background=CARD, fieldbackground=CARD,
+    style.configure("Treeview", rowheight=round(30 * scale(root)), font=base, background=CARD, fieldbackground=CARD,
                     foreground=TEXT, borderwidth=0, relief="flat")
     style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
     style.configure("Treeview.Heading", font=(font, 9, "bold"), background=CARD,
@@ -312,3 +313,139 @@ def round_rect(cv, x0, y0, x1, y1, r, **kw):
     pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1,
            x1 - r, y1, x0 + r, y1, x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
     return cv.create_polygon(*pts, smooth=True, **kw)
+
+
+# ------------------------------------------------------------------ uklad dopasowany do szerokosci
+def scale(root):
+    """1.0 przy 96 dpi, 1.5 przy skalowaniu Windows 150% itd. (czcionki rosna, piksele nie)."""
+    return max(1.0, root.winfo_fpixels("1i") / 96.0)
+
+
+def autowrap(label):
+    """Tekst zawija sie do biezacej szerokosci etykiety, zamiast byc ucinany."""
+    def fit(e):
+        w = max(80, e.width - 6)
+        if abs(int(str(label.cget("wraplength")) or 0) - w) > 1:
+            label.configure(wraplength=w)
+    label.bind("<Configure>", fit, add="+")
+    return label
+
+
+def _text(w):
+    return w.cget("text") if w.winfo_class() in ("TLabel", "Label") else ""
+
+
+def flow(bar, gap=6):
+    """Pasek narzedzi z .pack(side=left/right): gdy brakuje miejsca, elementy przechodza do kolejnego wiersza.
+
+    Elementy schowane pack_forget() sa pomijane; mozna je pozniej normalnie spakowac z powrotem.
+    """
+    items = [(w, w.pack_info()) for w in bar.pack_slaves()]
+    lefts = [w for w, i in items if i["side"] != "right"]
+    order = lefts + [w for w, i in reversed(items) if i["side"] == "right"]
+    opts = {w: {"side": i["side"], "padx": i["padx"]} for w, i in items}
+    decl = [w for w, _ in items]
+    rows, state = [], {"key": None, "job": None}
+    bg = ttk.Style(bar).lookup(bar.winfo_class() if not bar.cget("style") else bar.cget("style"), "background")
+
+    def width(w):
+        px = opts[w]["padx"]
+        return w.winfo_reqwidth() + (sum(px) if isinstance(px, tuple) else 2 * int(str(px)))
+
+    def layout():
+        state["job"] = None
+        if not bar.winfo_exists():
+            return
+        have = bar.winfo_width()
+        shown = [w for w in order if w.winfo_manager() == "pack"]
+        if have < 50 or not shown:
+            return
+        lines = [[]]
+        if sum(map(width, shown)) <= have:
+            lines = [[w for w in decl if w in shown]]
+            sides = {w: opts[w]["side"] for w in shown}
+        else:
+            groups = []                     # podpis "Setup:" zostaje przy swoim polu
+            for w in shown:
+                if groups and w.winfo_class() != "TButton" and str(_text(groups[-1][-1])).endswith(":"):
+                    groups[-1].append(w)
+                else:
+                    groups.append([w])
+            used = 0
+            for g in groups:
+                need = sum(map(width, g))
+                if lines[-1] and used + need > have:
+                    lines.append([])
+                    used = 0
+                lines[-1] += g
+                used += need
+            sides = dict.fromkeys(shown, "left")
+        key = [(w, sides[w], n) for n, line in enumerate(lines) for w in line]
+        if key == state["key"]:
+            return
+        state["key"] = key
+        while len(rows) < len(lines):
+            rows.append(tk.Frame(bar, background=bg))
+            rows[-1].lower()
+        for r in rows:
+            r.pack_forget()
+        for n, line in enumerate(lines):
+            rows[n].pack(fill="x", pady=(gap if n else 0, 0))
+            for w in line:
+                w.pack_forget()
+                w.pack(in_=rows[n], side=sides[w], padx=opts[w]["padx"])
+
+    def later(_=None):
+        if state["job"] is None:
+            state["job"] = bar.after_idle(layout)
+
+    def changed(_):
+        if {w for w, *_ in state["key"] or ()} != {w for w in order if w.winfo_manager() == "pack"}:
+            state["key"] = None         # cos schowano albo pokazano
+        later()
+
+    bar.bind("<Configure>", later, add="+")
+    for w in decl:
+        for ev in ("<Configure>", "<Map>", "<Unmap>"):
+            w.bind(ev, changed, add="+")
+    return bar
+
+
+def hscroll(tree):
+    """Poziomy pasek pod tabela, widoczny tylko wtedy, gdy kolumny sie nie mieszcza."""
+    bar = ttk.Scrollbar(tree.master, orient="horizontal", command=tree.xview)
+
+    def moved(lo, hi):
+        if float(lo) <= 0 and float(hi) >= 1:
+            bar.pack_forget()
+        elif not bar.winfo_manager():
+            bar.pack(side="bottom", fill="x", before=tree)
+        bar.set(lo, hi)
+
+    tree.configure(xscrollcommand=moved)
+    for c in ("#0", *tree["columns"]):
+        w = int(tree.column(c, "width"))
+        tree.column(c, minwidth=int(w * 0.6) if tree.column(c, "stretch") else w)
+
+
+def fit_tabs(nb, font):
+    """Za wasko na wszystkie zakladki: mniejsza czcionka i odstepy zamiast ucietych nazw."""
+    from tkinter import font as tkfont
+    style = ttk.Style(nb)
+    state = {"small": False}
+
+    def fit(e):
+        f = tkfont.Font(nb, font=(font, 10, "bold"))
+        need = sum(f.measure(nb.tab(t, "text")) + 20 for t in nb.tabs())
+        small = need > e.width
+        if small == state["small"]:
+            return
+        state["small"] = small
+        for t in nb.tabs():
+            name = nb.tab(t, "text").strip()
+            nb.tab(t, text=name if small else f"  {name}  ")
+        pad = (5, 6) if small else (9, 6)
+        style.map("TNotebook.Tab", padding=[("selected", pad)])
+        style.configure("TNotebook.Tab", padding=pad, font=(font, 9 if small else 10, "bold"))
+
+    nb.bind("<Configure>", fit, add="+")
