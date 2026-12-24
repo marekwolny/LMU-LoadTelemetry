@@ -36,6 +36,9 @@ import lmu_results
 import lmu_engineer
 import lmu_fuel
 import lmu_handling
+import lmu_laps
+import lmu_laps_ui
+import lmu_replay
 import lmu_setup
 import lmu_theme
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
@@ -44,6 +47,7 @@ BASE = Path(__file__).resolve().parent
 RECORDS = BASE / "records"
 ANALYSIS = BASE / "analysis"
 TINYPEDAL = BASE / "tinypedal_laps"
+MOTEC = BASE / "motec"
 STOP_FILE = RECORDS / ".stop"
 SETTINGS = BASE / "lmu_app_settings.json"
 MIN_RECORD_BYTES = 200_000
@@ -335,6 +339,7 @@ class LmuApp:
         self.lib_menu.add_command(label="Analyze", command=self.analyze_current)
         self.lib_menu.add_command(label="Open HTML report", command=self.open_in_browser)
         self.lib_menu.add_command(label="Export to TinyPedal", command=self.export_tinypedal)
+        self.lib_menu.add_command(label="Export to MoTeC", command=self.export_motec)
         self.lib_menu.add_separator()
         self.lib_menu.add_command(label="Show recording file", command=self.reveal_record)
         self.lib_menu.add_command(label="Results folder", command=self.open_result_dir)
@@ -412,6 +417,9 @@ class LmuApp:
         self.btn_tp = ttk.Button(acts, text="Export to TinyPedal", command=self.export_tinypedal,
                                  state="disabled")
         self.btn_tp.pack(side="left", padx=(8, 0))
+        self.btn_motec = ttk.Button(acts, text="Export to MoTeC", command=self.export_motec,
+                                    state="disabled")
+        self.btn_motec.pack(side="left", padx=(8, 0))
         self.btn_dir = ttk.Button(acts, text="Folder", command=self.open_result_dir,
                                   state="disabled")
         self.btn_dir.pack(side="left", padx=(8, 0))
@@ -442,6 +450,8 @@ class LmuApp:
         self._build_tab_handling()
         self._build_tab_fuel()
         self._build_tab_coach()
+        self.laps_cache = ANALYSIS / "_laps"
+        self.laps_tab = lmu_laps_ui.LapsTab(self)
         self.vnb.bind("<<NotebookTabChanged>>", lambda e: self._on_view_tab())
         self._show_empty("Pick a session or a track from the list on the left.")
 
@@ -515,6 +525,10 @@ class LmuApp:
                                seg_sort=self.settings.get("seg_sort", "in order"))
         self.chart.pack(fill="both", expand=True, pady=(4, 0))
         self.map = MapView(mbox, on_pick=self._map_pick, on_hover=self._map_hover)
+        self.replay = lmu_replay.ReplayBar(mbox, self.chart, self.map,
+                                           speed=self.settings.get("replay_speed", "1×"),
+                                           on_option=self.save_settings)
+        self.replay.pack(side="bottom", fill="x")
         self.map.pack(fill="both", expand=True)
 
     def _build_tab_braking(self):
@@ -1986,6 +2000,8 @@ class LmuApp:
                 "seg_sort": self.chart.seg_sort.get(),
                 "log_visible": self.log_visible,
                 "selected": self.current,
+                "replay_speed": self.replay.speed.get(),
+                **self.laps_tab.settings(),
             }
             SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:
@@ -2056,6 +2072,8 @@ class LmuApp:
             meta = meta_for(p)
             if meta.get("player"):
                 players.append((st.st_mtime, meta["player"]))
+            if p.name.endswith(".chassis.csv.gz"):      # dane podwozia, nie osobna sesja
+                continue
             if st.st_size < MIN_RECORD_BYTES:
                 self.hidden_small += 1
                 continue
@@ -2107,6 +2125,7 @@ class LmuApp:
         select = select or self.current
         self.cls_data.clear()
         self.fu_data.clear()
+        self.laps_tab.reset()
         self._scan()
         self._fill_library()
         if select and self.lib.exists(select):
@@ -2218,8 +2237,9 @@ class LmuApp:
                                      label="Analyze again" if info["summary"] else "Analyze")
         self.lib_menu.entryconfigure(1, state=st((info["outdir"] / "report.html").exists()))
         self.lib_menu.entryconfigure(2, state=st(is_sess and not self.busy))
-        self.lib_menu.entryconfigure(4, state=st(is_sess))
-        self.lib_menu.entryconfigure(5, state=st(info["outdir"].exists()))
+        self.lib_menu.entryconfigure(3, state=st(is_sess and not self.busy))
+        self.lib_menu.entryconfigure(5, state=st(is_sess))
+        self.lib_menu.entryconfigure(6, state=st(info["outdir"].exists()))
         try:
             self.lib_menu.tk_popup(event.x_root, event.y_root)
         finally:
@@ -2268,7 +2288,8 @@ class LmuApp:
                 text=f"{info['dt']:%Y-%m-%d %H:%M}  ·  {info['cars']} cars"
                      + (f" ({', '.join(classes)})" if classes else "")
                      + (f"  ·  You: {info['player']}" if info["player"] else "")
-                     + f"  ·  {info['size']:.1f} MB")
+                     + f"  ·  {info['size']:.1f} MB"
+                     + self._weather_note(info))
             self.track_opts.pack_forget()
         self._update_actions()
         if not info["summary"]:
@@ -2298,6 +2319,15 @@ class LmuApp:
         self._fill_braking()
         self.brief_for = None
         self._on_view_tab()
+
+    def _weather_note(self, info):
+        """Warunki sesji do podtytulu ('' dla starszych nagran bez pogody)."""
+        try:
+            rows = lmu_laps.read_weather(lmu_laps.sidecar(info["path"], ".weather.csv"))
+        except (OSError, ValueError):
+            return ""
+        text = lmu_laps.weather_text(lmu_laps.weather_summary(rows))
+        return f"  ·  {text}" if text else ""
 
     def _player_for(self, info):
         if info["kind"] == "track":
@@ -2394,6 +2424,7 @@ class LmuApp:
         self.map.set_data(a, sel, base=focus,
                           delta_vs=base if self.map_delta_var.get() else None, rival=base)
         self.map.set_range(self.chart.x0, self.chart.x1)
+        self.replay.set_data(a, focus, base)
 
     def _compare_pair(self):
         """(focus, base) dla biezacej analizy: domyslnie Ty vs najszybszy (albo P2)."""
@@ -2441,6 +2472,7 @@ class LmuApp:
 
     def _chart_range(self, d0, d1):
         self.map.set_range(d0, d1)
+        self.replay.set_range(d0, d1)
 
     def _map_pick(self, d):
         self.chart.zoom_to(d - 250, d + 250)
@@ -2509,6 +2541,8 @@ class LmuApp:
             self._load_fuel()
         elif i == 8:
             self._load_coach()
+        elif i == 9:
+            self.laps_tab.load()
 
     def _load_brief(self):
         info = self._info()
@@ -2553,7 +2587,7 @@ class LmuApp:
         info = self._info()
         idle = not self.busy
         if not info:
-            for b in (self.btn_analyze, self.btn_browser, self.btn_tp, self.btn_dir):
+            for b in (self.btn_analyze, self.btn_browser, self.btn_tp, self.btn_motec, self.btn_dir):
                 b.configure(state="disabled")
             return
         is_track = info["kind"] == "track"
@@ -2569,13 +2603,16 @@ class LmuApp:
         self.btn_dir.configure(state="normal" if info["outdir"].exists() else "disabled")
         if is_track:
             self.btn_tp.pack_forget()
+            self.btn_motec.pack_forget()
         else:
             if not self.btn_tp.winfo_ismapped():
                 self.btn_tp.pack(side="left", padx=(8, 0), before=self.btn_dir)
+                self.btn_motec.pack(side="left", padx=(8, 0), before=self.btn_dir)
             who = self._board_driver() or info.get("player")
             self.btn_tp.configure(
                 text=f"TinyPedal: {short_name(who, 18)}" if who else "Export to TinyPedal",
                 state="normal" if (who and idle) else "disabled")
+            self.btn_motec.configure(state="normal" if (who and idle) else "disabled")
 
     def _board_driver(self):
         sel = self.board.selection()
@@ -2768,6 +2805,32 @@ class LmuApp:
         else:
             self.set_status("TinyPedal export failed.")
             self._fail("TinyPedal", tail)
+
+    # ================================================================ MoTeC
+    def export_motec(self):
+        info = self._info()
+        if not info or info["kind"] != "session" or self.busy:
+            return
+        who = self._board_driver() or info.get("player")
+        cmd = [sys.executable, "-u", str(BASE / "to_motec.py"), str(info["path"]), "--out", str(MOTEC)]
+        if who:
+            cmd += ["--driver", who]
+        self._set_busy("MoTeC export")
+        self.set_status(f"Exporting the session of {who} to MoTeC…")
+        self.log(f"MoTeC: {info['path'].name} | {who}")
+        self._run(cmd, "motec_done", who)
+
+    def _motec_done(self, rc, tail, who):
+        self._set_busy(None)
+        ok_lines = [t for t in tail if t.startswith("[OK]")]
+        if rc == 0 and ok_lines:
+            self.set_status(f"Saved the session of {who} to the motec folder.")
+            if messagebox.askyesno("MoTeC", ok_lines[-1][5:] + "\n\nOpen the .ld file in MoTeC i2 (keep the "
+                                   ".ldx next to it: it holds the lap markers).\n\nOpen the folder?"):
+                self._open_path(MOTEC)
+        else:
+            self.set_status("MoTeC export failed.")
+            self._fail("MoTeC", tail)
 
     # ================================================================ analiza toru
     def generate_track_report(self):
@@ -2969,6 +3032,10 @@ class LmuApp:
                     self._track_done(*item[1:])
                 elif kind == "tp_done":
                     self._tp_done(*item[1:])
+                elif kind == "motec_done":
+                    self._motec_done(*item[1:])
+                elif kind == "laps_done":
+                    self.laps_tab.done(*item[1:])
                 elif kind == "import_done":
                     self._import_done(item[1])
                 elif kind == "fuel_done":

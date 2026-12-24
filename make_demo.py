@@ -15,7 +15,7 @@ import math
 import os
 from datetime import datetime
 
-from record import FIELDS
+from record import CHASSIS_FIELDS, FIELDS, WEATHER_FIELDS, WHEELS
 
 TRACK_LEN = 4000.0
 DRIVERS = [
@@ -122,11 +122,49 @@ def resample_time(samples, hz, start_et):
     return out, total_t
 
 
+def stint_pace(name, lap):
+    """Wspolczynnik czasu okrazenia w trybie --stint: opony zwalniaja + rozrzut kierowcy."""
+    k = sum(map(ord, name))
+    return 1.0 + 0.0008 * lap + 0.0015 * math.sin(k + lap * 2.4)
+
+
+def write_sidecars(base, samples_by_lap):
+    """Podwozie gracza (zuzycie opon) i pogoda - syntetyczne, tylko --stint."""
+    rate = {"fl": 0.012, "fr": 0.009, "rl": 0.010, "rr": 0.008}      # bieznika na okrazenie
+    with gzip.open(base + ".chassis.csv.gz", "wt", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(CHASSIS_FIELDS)
+        for lap, samples in samples_by_lap:
+            for et, d, v, thr, brk in samples:
+                row = dict.fromkeys(CHASSIS_FIELDS, 0.0)
+                row.update(wall=1793440000.0 + et, session_et=et, car_et=et, lap=lap + 1, lap_dist=d,
+                           speed=v, throttle=thr, brake=brk, az=9.81 * (brk - 0.4 * thr))
+                for i, wh in enumerate(WHEELS):
+                    row[f"{wh}_wear"] = 1.0 - (lap + d / TRACK_LEN) * rate[wh]
+                    row[f"{wh}_load"] = 3500.0
+                    row[f"{wh}_press"] = 170.0 + i
+                    for k in ("t_in", "t_mid", "t_out", "carcass"):
+                        row[f"{wh}_{k}"] = 80.0 + 0.5 * lap + i
+                w.writerow([f"{x:.5f}" if isinstance(x, float) else x for x in row.values()])
+    end = samples_by_lap[-1][1][-1][0]
+    with open(base + ".weather.csv", "w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(WEATHER_FIELDS)
+        et = samples_by_lap[0][1][0][0]
+        while et < end:
+            f = et / end
+            w.writerow([1793440000.0 + et, round(et, 1), round(28 + 4 * f, 2), 21.0, 0.0, 0.0, 0.0,
+                        0.0, 0.2, 1.5, 3, 50000 + round(et)])
+            et += 5.0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="records_demo")
     ap.add_argument("--laps", type=int, default=3)
     ap.add_argument("--hz", type=float, default=30.0)
+    ap.add_argument("--stint", action="store_true",
+                    help="laps that differ, tyre wear and weather (for the Laps & tyres tab)")
     args = ap.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
 
@@ -166,6 +204,7 @@ def main(argv=None):
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(FIELDS)
         # lap and sector times as in game scoring (last_sector2 = S1+S2, cumulative)
+        mine = []
         done = {name: {"best": 0.0, "last": 0.0, "s1": 0.0, "s2": 0.0} for name, _ in profiles}
         for lap in range(args.laps):
             lap_start = session_t
@@ -173,6 +212,13 @@ def main(argv=None):
             max_t = 0
             for idx, (name, prof) in enumerate(profiles):
                 samples, total_t = resample_time(prof, args.hz, lap_start)
+                if args.stint:
+                    k = stint_pace(name, lap)
+                    samples = [(lap_start + (s[0] - lap_start) * k, s[1], s[2] / k, s[3], s[4])
+                               for s in samples]
+                    total_t *= k
+                    if name == meta["player"]:
+                        mine.append((lap, samples))
                 # niewielka roznica czasu okrazenia miedzy kierowcami
                 resampled.append((name, samples))
                 max_t = max(max_t, total_t)
@@ -212,6 +258,8 @@ def main(argv=None):
                 done[name] = {"best": t_lap, "last": t_lap, "s1": cut1, "s2": cut2}
             session_t += max_t + 0.4
             lap_no += 1
+    if args.stint:
+        write_sidecars(base, mine)
     print(f"demo: {path} ({rows} rows), meta: {meta_path}")
     print("NOTE: synthetic data, not from LMU.")
     return 0

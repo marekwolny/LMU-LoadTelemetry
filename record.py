@@ -15,6 +15,7 @@ Przyklad:
 Plik wynikowy: records/RRRRMMDD_HHMMSS_<tor>_<sesja>.csv.gz
 Obok: .chassis.csv.gz - podwozie TWOJEGO auta z pelna czestotliwoscia (naciski kol, zawieszenie,
 przeswit, poslizg opon, temperatury, przeciazenia) do analizy prowadzenia,
+.weather.csv - temperatura toru i powietrza, deszcz, mokrosc toru co 5 s,
 .metadata.json z dlugoscia toru i lista aut oraz .setupN.svm - kopia setupu auta
 (UserData/player/TempModFile.svm) z chwili startu i z kazdej zmiany w trakcie sesji.
 """
@@ -101,6 +102,7 @@ class SessionWriter:
         self.setups: list[dict] = []
         self.last_setup_text = None
         self.chassis = ChassisWriter(self.path)
+        self.weather = WeatherWriter(self.path)
         self.rows = 0
         self._raw = gzip.open(self.path, "wt", encoding="utf-8", newline="", compresslevel=6)
         self._csv = csv.writer(self._raw, lineterminator="\n")
@@ -224,6 +226,38 @@ class ChassisWriter:
                 os.remove(self.path)
             except OSError:
                 pass
+
+
+WEATHER_FIELDS = ["wall", "session_et", "track_temp", "air_temp", "rain", "wet_avg", "wet_min",
+                  "wet_max", "clouds", "wind", "grip_level", "time_of_day"]
+WEATHER_EVERY = 5.0        # s czasu sesji
+
+
+class WeatherWriter:
+    """<nagranie>.weather.csv - warunki na torze co 5 s (temperatury [C], deszcz i mokrosc 0-1)."""
+
+    def __init__(self, base_path: str):
+        self.path = base_path[:-7] + ".weather.csv"
+        self.last = None
+        with open(self.path, "w", encoding="utf-8", newline="") as f:
+            f.write(",".join(WEATHER_FIELDS) + "\n")
+
+    def poll(self, sm, wall: float) -> None:
+        sc = sm.scoring.scoringInfo
+        et = float(sc.mCurrentET)
+        if self.last is not None and 0 <= et - self.last < WEATHER_EVERY:
+            return
+        self.last = et
+        w = sc.mWind
+        row = [wall, et, float(sc.mTrackTemp), float(sc.mAmbientTemp), float(sc.mRaining),
+               float(sc.mAvgPathWetness), float(sc.mMinPathWetness), float(sc.mMaxPathWetness),
+               float(sc.mDarkCloud), math.sqrt(w.x ** 2 + w.y ** 2 + w.z ** 2),
+               int(sc.mTrackGripLevel), float(sc.mTimeOfDay)]
+        try:
+            with open(self.path, "a", encoding="utf-8", newline="") as f:
+                f.write(",".join(str(fmt(v, 3)) for v in row) + "\n")
+        except OSError as e:
+            print(f"[REC] could not save the weather: {e}")
 
 
 class LapWatch:
@@ -658,6 +692,7 @@ def main(argv=None) -> int:
             last_write = now
             pv = next((v for v in vs if v["slot"] == int(sm.telemetry.playerVehicleIdx)), None)
             writer.chassis.write(sm, now, pv["lap_dist"] if pv else None)
+            writer.weather.poll(sm, now)
             setup_watch.poll(writer, float(sc.mCurrentET), now)
             lap_watch.poll(sm, vs)
 

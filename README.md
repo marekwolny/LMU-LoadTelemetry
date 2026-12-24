@@ -127,9 +127,18 @@ Everything lives in **one window**, and you browse results inside the app (no br
     files (`.mas`) are encrypted. Older analyses need **Analyze again** to get the line and
     edges,
   - **Braking zones**: B1…Bn for the selected drivers (double-click = zoom to the corner),
-  - **AI brief**: a ready-made text to copy into Claude/ChatGPT.
+  - **AI brief**: a ready-made text to copy into Claude/ChatGPT,
+  - **Laps & tyres**: every lap of the session. *Stint & tyres*: cards per stint (average pace, pace
+    change per lap, tyre wear per lap, laps until the tread you choose), lap time and tread charts, and a
+    lap list with fuel, tyre temperatures and track conditions. *Corner consistency*: every lap × every
+    corner, coloured by the loss to your own best there. Any driver can be picked; tyre data exists for
+    your own car only. On a track row: your sessions side by side with their conditions,
+  - **Replay of two laps**: **▶ Replay** under the track map starts both compared cars together, with
+    speed control, a time slider and the gap in metres and seconds. Zoomed charts replay just that corner.
+- **Weather**: new recordings store track and air temperature, rain and track wetness every 5 s
+  (`*.weather.csv`), shown under the session title and in **Laps & tyres**.
 - **HTML report** opens the full report in the browser; **TinyPedal** exports the lap of the
-  selected driver (or yours).
+  selected driver (or yours); **Export to MoTeC** exports their whole session (section 10b).
 
 Settings (driver, rival filter, options) are saved in `lmu_app_settings.json`.
 Session reports go to `analysis/<file name>/`, the track report to `analysis/track_<track>/`.
@@ -347,6 +356,10 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `lmu_view.py` | charts and track map in the app (tkinter Canvas) |
 | `ai_coach.py` | AI brief generator (`ai_brief.md`) |
 | `track_analysis.py` | per-track analysis: 3 best laps + faster/sector filter |
+| `lmu_laps.py`, `lmu_laps_ui.py` | all laps: corner times, stints, tyre wear, weather + the Laps & tyres tab |
+| `lmu_replay.py` | replay of two laps on the track map |
+| `to_motec.py` | export of a session to MoTeC i2 (`.ld` + `.ldx`) |
+| `tests/` | tests on synthetic data: `python -m unittest discover -s tests` |
 | `to_tinypedal.py` | export of best laps to TinyPedal (`.tplap`) |
 | `START_LMU_TELEMETRY.cmd` | double-click to start the app |
 | `records_demo/`, `analysis_demo/` | example/demo (**synthetic** data) |
@@ -447,6 +460,18 @@ Notes:
 - The class must match the in-game one (`mVehicleClass`), otherwise TinyPedal will not match
   the lap to the track and class.
 - Requires TinyPedal with the `feature/best-lap-telemetry` branch (Best Lap Manager).
+
+## 10b. Export to MoTeC i2
+
+```
+python to_motec.py records/file.csv.gz                       # your car, the whole session
+python to_motec.py records/file.csv.gz --driver "Bacon"      # a rival
+```
+
+Files go to `motec/`: `.ld` (channels, 50 Hz by default, `--hz`) and `.ldx` (lap markers); keep both
+together. Your car also gets chassis channels (g-forces, tyres, brakes, suspension, ride height).
+Rivals' pedals online are sparse and late, see section 1. The file layout follows public descriptions
+of the format and has **not been opened in MoTeC i2 yet**.
 
 ## 11. Fair play / safety
 

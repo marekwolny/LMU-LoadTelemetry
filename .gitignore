@@ -2,6 +2,7 @@
 records/
 analysis/
 tinypedal_laps/
+motec/
 records_*/
 analysis_*/
 !records_demo/

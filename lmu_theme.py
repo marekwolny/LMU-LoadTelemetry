@@ -256,7 +256,7 @@ def apply(root, font):
             ("Notebook.label", {"side": "top", "sticky": ""})]})]})])
     style.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 6),
                     bordercolor=BG, lightcolor=BG, darkcolor=BG)
-    style.configure("TNotebook.Tab", padding=(16, 6), foreground=MUTED, font=semi,
+    style.configure("TNotebook.Tab", padding=(9, 6), foreground=MUTED, font=semi,
                     background=BG, borderwidth=0)
     style.map("TNotebook.Tab", foreground=[("selected", TEXT)], expand=[("selected", (0, 0, 0, 0))],
               background=[("selected", BG)])

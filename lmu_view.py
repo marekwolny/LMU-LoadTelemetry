@@ -1109,6 +1109,7 @@ class MapView(tk.Frame):
         self.rival = None                 # z kim porownujemy linie w przyblizeniu
         self.range = None
         self.hover = None
+        self.ghost = None                 # {kierowca: dystans} podczas odtwarzania okrazen
         self.cv = tk.Canvas(self, background=C_CARD, highlightthickness=0, cursor="hand2")
         self.cv.pack(fill="both", expand=True)
         self.cv.bind("<Configure>", lambda e: self.redraw())
@@ -1146,6 +1147,10 @@ class MapView(tk.Frame):
 
     def set_hover(self, d):
         self.hover = d
+        self._draw_hover()
+
+    def set_ghost(self, ghost):
+        self.ghost = ghost
         self._draw_hover()
 
     def _transform(self):
@@ -1533,7 +1538,11 @@ class MapView(tk.Frame):
     def _draw_hover(self):
         cv = self.cv
         cv.delete("hover")
-        if self.hover is None or not self.a or not hasattr(self, "_T"):
+        if not self.a or not hasattr(self, "_T"):
+            return
+        if self.ghost:
+            return self._draw_ghost()
+        if self.hover is None:
             return
         if self._detail():
             rival = self.rival if self.rival in self.a.traces and self.rival != self.base else None
@@ -1547,6 +1556,19 @@ class MapView(tk.Frame):
                 x, y = p
                 cv.create_oval(x - 5, y - 5, x + 5, y + 5, fill=self.a.colors[name],
                                outline=C_CARD, width=2, tags="hover")
+
+    def _draw_ghost(self):
+        """Odtwarzanie: kazde auto na swoim dystansie (ten sam czas od startu)."""
+        for name in sorted(self.ghost, key=lambda n: n == self.base):     # self.base na wierzchu
+            col = self.a.colors[name]
+            if self._detail():
+                self._car(name, self.ghost[name], col if name == self.base else "#e5e5ea")
+                continue
+            p = self._pt(name, self.ghost[name])
+            if p:
+                x, y = p
+                self.cv.create_oval(x - 7, y - 7, x + 7, y + 7, fill=col, outline=C_CARD, width=2,
+                                    tags="hover")
 
     def _nearest(self, ex, ey):
         if not self.a or not self.base or not hasattr(self, "_T"):

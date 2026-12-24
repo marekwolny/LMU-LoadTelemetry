@@ -109,6 +109,18 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
 Ustawienia (kierowca, filtr rywali, opcje) zapisują się w `lmu_app_settings.json`.
 Raporty sesji trafiają do `analysis/<nazwa pliku>/`, raport toru do `analysis/track_<tor>/`.
 
+### Nowe: opony, równość, pogoda, odtwarzanie
+
+- **Laps & tyres** — wszystkie okrążenia sesji. *Stint & tyres*: karty stintów (średnie tempo, zmiana
+  tempa na okrążenie, zużycie opon, za ile okrążeń opona dojdzie do wybranego bieżnika), wykresy
+  i lista okrążeń z paliwem, temperaturą opon i warunkami. *Corner consistency*: każde okrążenie
+  × każdy zakręt, kolor = strata do Twojego najlepszego przejazdu. Dane opon są tylko dla Twojego
+  auta. Na wierszu toru: Twoje sesje obok siebie z warunkami.
+- **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
+  w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
+- **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
+  (`*.weather.csv`).
+
 ### Filtr toru
 
 - **szybsi lub szybszy sektor** (domyślnie) — kierowca wchodzi, jeśli ma lepsze
@@ -314,6 +326,10 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_view.py` | wykresy i mapa toru w aplikacji (tkinter Canvas) |
 | `ai_coach.py` | generator briefu dla AI (`ai_brief.md`) |
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
+| `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + zakładka „Laps & tyres” |
+| `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
+| `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |
+| `tests/` | testy na danych syntetycznych: `python -m unittest discover -s tests` |
 | `to_tinypedal.py` | eksport najlepszych okrążeń do TinyPedal (`.tplap`) |
 | `START_LMU_TELEMETRY.cmd` | dwuklik uruchamia aplikację |
 | `records_demo/`, `analysis_demo/` | przykład/demo (dane **syntetyczne**) |
@@ -415,6 +431,17 @@ Uwagi:
 - Klasa musi się zgadzać z tą w grze (`mVehicleClass`), inaczej TinyPedal
   nie dopasuje okrążenia do toru i klasy.
 - Wymaga TinyPedal z gałęzią `feature/best-lap-telemetry` (Best Lap Manager).
+
+## 10b. Eksport do MoTeC i2
+
+```
+python to_motec.py records/plik.csv.gz                       # Twoje auto, cała sesja
+python to_motec.py records/plik.csv.gz --driver "Bacon"      # rywal
+```
+
+W aplikacji: przycisk **Export to MoTeC**. Pliki trafiają do `motec/`: `.ld` (kanały, domyślnie
+50 Hz, `--hz`) i `.ldx` (znaczniki okrążeń) — trzymaj je razem. Układ pliku jest według publicznych
+opisów formatu i **nie był jeszcze otwarty w MoTeC i2**.
 
 ## 11. Fair play / bezpieczeństwo
 
