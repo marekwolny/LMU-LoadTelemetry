@@ -69,5 +69,52 @@ class Flow(unittest.TestCase):
         self.assertLess(self.a.winfo_rootx(), self.label.winfo_rootx())
 
 
+@unittest.skipIf(REASON, REASON)
+class Navigation(unittest.TestCase):
+    NAMES = ("Results", "Charts & map", "Braking zones", "AI brief", "Classes & cars", "Setup", "Handling",
+             "Fuel", "Training plan", "Laps & tyres", "Something new")
+
+    def setUp(self):
+        import lmu_nav
+        self.root = tk.Tk()
+        self.addCleanup(self.root.destroy)
+        lmu_theme.apply(self.root, "Segoe UI")
+        self.nb = ttk.Notebook(self.root)
+        for n in self.NAMES:
+            self.nb.add(ttk.Frame(self.nb), text=f"  {n}  ")
+
+        class Laps:
+            frame = self.root.nametowidget(self.nb.tabs()[9])
+            views = ("one", "two")
+            view = tk.StringVar(self.root, value="one")
+            _changed = staticmethod(lambda: None)
+        self.nav = lmu_nav.NavBar(self.root, self.nb, Laps)
+        self.nav.pack(fill="x")
+        self.nb.pack()
+        self.root.geometry("1200x300")
+
+    def open(self, i):
+        self.nb.select(i)
+        for _ in range(4):
+            self.root.update()
+
+    def shown(self):
+        return [b.cget("text") for bs in self.nav.buttons.values() for b in bs if b.winfo_ismapped()]
+
+    def test_every_page_belongs_to_a_group(self):
+        for i, name in enumerate(self.NAMES):
+            self.open(i)
+            want = {"Results": "Ranking", "Laps & tyres": "One"}.get(name, name)
+            self.assertIn(want, self.shown())
+
+    def test_group_reopens_its_last_page(self):
+        self.open(7)
+        self.assertEqual((self.nav.group.get(), self.shown()), ("Car", ["Setup", "Handling", "Fuel"]))
+        self.open(0)
+        self.assertEqual(self.nav.group.get(), "Results")
+        self.nb.select(self.nav.last["Car"])
+        self.assertEqual(self.nb.index("current"), 7)
+
+
 if __name__ == "__main__":
     unittest.main()

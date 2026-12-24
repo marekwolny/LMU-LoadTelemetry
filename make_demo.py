@@ -186,7 +186,7 @@ def main(argv=None):
     ap.add_argument("--laps", type=int, default=3)
     ap.add_argument("--hz", type=float, default=30.0)
     ap.add_argument("--stint", action="store_true",
-                    help="laps that differ, tyre wear and weather (for the Laps & tyres tab)")
+                    help="laps that differ, tyre wear and weather (for the Laps screens)")
     args = ap.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
 

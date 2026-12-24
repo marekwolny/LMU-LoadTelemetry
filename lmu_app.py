@@ -38,6 +38,7 @@ import lmu_fuel
 import lmu_handling
 import lmu_laps
 import lmu_laps_ui
+import lmu_nav
 import lmu_replay
 import lmu_setup
 import lmu_theme
@@ -273,7 +274,6 @@ class LmuApp:
 
     def _fit_layout(self):
         """Paski, opisy, tabele i zakladki dopasowane do szerokosci okna i skalowania Windows."""
-        lmu_theme.fit_tabs(self.vnb, FONT)
         for bar in (self.acts, self.track_opts):
             lmu_theme.flow(bar)
         for page in map(self.root.nametowidget, self.vnb.tabs()):
@@ -510,6 +510,7 @@ class LmuApp:
         self.laps_cache = ANALYSIS / "_laps"
         self.laps_tab = lmu_laps_ui.LapsTab(self)
         self.vnb.bind("<<NotebookTabChanged>>", lambda e: self._on_view_tab())
+        self.nav = lmu_nav.NavBar(body, self.vnb, self.laps_tab)
         self._show_empty("Pick a session or a track from the list on the left.")
 
     def _build_tab_results(self):
@@ -2018,7 +2019,7 @@ class LmuApp:
             self.body.forget(self.left_pane)
             self.body.pack_configure(padx=4, pady=4)
             self.v_body.pack_configure(pady=0)
-            self.vnb.configure(style="Full.TNotebook")
+            self.nav.pack_forget()
             self.btn_full.configure(text="✕ Exit full screen (Esc)")
             self.root.attributes("-fullscreen", True)
         else:
@@ -2030,7 +2031,7 @@ class LmuApp:
             self.body.pack_configure(padx=14, pady=10)
             self.v_top.pack(fill="x", before=self.v_body)
             self.v_body.pack_configure(pady=(8, 0))
-            self.vnb.configure(style="TNotebook")
+            self.nav.pack(fill="x", before=self.vnb)
             self.btn_full.configure(text="⛶ Full screen")
             self.root.after_idle(self._place_sash)
             if getattr(self, "_log_before_full", False) and not self.log_visible:
@@ -2310,6 +2311,7 @@ class LmuApp:
 
     # ================================================================ podglad: ladowanie
     def _show_empty(self, msg, button=None):
+        self.nav.pack_forget()
         self.vnb.pack_forget()
         self.v_empty.pack(fill="both", expand=True)
         self.v_empty_msg.configure(text=msg)
@@ -2376,6 +2378,8 @@ class LmuApp:
         sel = [n for n in self.view_sel.get(key, []) if n in a.drivers]
         self.view_sel[key] = sel or self._default_selection(a, info)
         self.v_empty.pack_forget()
+        if not self.fullscreen:
+            self.nav.pack(fill="x")
         self.vnb.pack(fill="both", expand=True)
         self._fill_results()
         self._refresh_charts(keep_zoom=same and not new_item)

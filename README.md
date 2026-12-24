@@ -41,7 +41,10 @@ Everything lives in **one window**, and you browse results inside the app (no br
   filter by session type. **Analyze new** processes everything at once. Right-click opens
   a menu.
 - **Viewer (right)**:
-  - **Results**: ranking, gap, average Δ braking / throttle; ☐/☑ selects which drivers
+  Screens are grouped in four: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
+  zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel) and **Laps** (Stint & tyres, Corner
+  consistency, Driving technique). Each group reopens the screen you used last:
+  - **Ranking**: positions, gap, average Δ braking / throttle; ☐/☑ selects which drivers
     appear in the charts,
   - **Charts & map**: **time delta** (**Compare** X **vs** Y: where you gain or lose). A fixed
     bar at the top shows both drivers' times at the cursor (click on a chart pins the cursor,
@@ -128,12 +131,12 @@ Everything lives in **one window**, and you browse results inside the app (no br
     edges,
   - **Braking zones**: B1…Bn for the selected drivers (double-click = zoom to the corner),
   - **AI brief**: a ready-made text to copy into Claude/ChatGPT,
-  - **Laps & tyres**: every lap of the session. *Stint & tyres*: cards per stint (average pace, pace
+  - **Laps** group: every lap of the session. *Stint & tyres*: cards per stint (average pace, pace
     change per lap, tyre wear per lap, laps until the tread you choose), lap time and tread charts, and a
     lap list with fuel, tyre temperatures and track conditions. *Corner consistency*: every lap × every
     corner, coloured by the loss to your own best there. Any driver can be picked; tyre data exists for
     your own car only. On a track row: your sessions side by side with their conditions,
-  - **Driving technique** (in *Laps & tyres*, your own car only): three measurements for pedal training,
+  - **Driving technique** (in *Laps*, your own car only): three measurements for pedal training,
     per corner over all clean laps. *Throttle lifts on exit*: the pedal drops by 10 points or more and
     comes back before full throttle is held for 1.5 s (gear changes and TC don't count). *Brake release*:
     how long it takes, how often 60% of the pressure is gone within 0.2 s, how often you press again, and
@@ -143,7 +146,7 @@ Everything lives in **one window**, and you browse results inside the app (no br
   - **Replay of two laps**: **▶ Replay** under the track map starts both compared cars together, with
     speed control, a time slider and the gap in metres and seconds. Zoomed charts replay just that corner.
 - **Weather**: new recordings store track and air temperature, rain and track wetness every 5 s
-  (`*.weather.csv`), shown under the session title and in **Laps & tyres**.
+  (`*.weather.csv`), shown under the session title and in **Laps**.
 - **HTML report** opens the full report in the browser; **TinyPedal** exports the lap of the
   selected driver (or yours); **Export to MoTeC** exports their whole session.
 
@@ -290,7 +293,7 @@ id   ctrl  driver            thr min/max   brk min/max   laps  best
 5. **Stop**: with **analyze and show after stop** enabled, the result appears on the right
    immediately.
 
-The **Data** column in **Results** shows how many samples/s each driver's lap actually
+The **Data** column in **Results → Ranking** shows how many samples/s each driver's lap actually
 has, so you can check whether the replay gives rivals more accurately than online (~5 Hz).
 Whether LMU refreshes all cars faster than 5 Hz during a replay has not been checked yet.
 
@@ -367,7 +370,8 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `lmu_view.py` | charts and track map in the app (tkinter Canvas) |
 | `ai_coach.py` | AI brief generator (`ai_brief.md`) |
 | `track_analysis.py` | per-track analysis: 3 best laps + faster/sector filter |
-| `lmu_laps.py`, `lmu_laps_ui.py` | all laps: corner times, stints, tyre wear, weather + the Laps & tyres tab |
+| `lmu_laps.py`, `lmu_laps_ui.py` | all laps: corner times, stints, tyre wear, weather + the Laps screens |
+| `lmu_nav.py` | the four groups and their screens |
 | `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
 | `lmu_replay.py` | replay of two laps on the track map |
 | `to_motec.py` | export of a session to MoTeC i2 (`.ld` + `.ldx`) |
@@ -444,7 +448,7 @@ If an LMU update changes the structure layout, verify the offsets on a fresh `LM
   data instead of guesses.
 - The prompt asks for specific corners/distances and for separating certain conclusions from
   uncertain ones (rival data is ~5 Hz).
-- The app has an **AI brief** tab with copy to clipboard.
+- The app has an **AI brief** screen (Driving) with copy to clipboard.
 - Optionally sending it to the Claude API could be added if you have `ANTHROPIC_API_KEY`;
   by default everything stays local.
 

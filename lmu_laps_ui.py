@@ -1,4 +1,4 @@
-"""Zakladka "Laps & tyres": stinty z zuzyciem opon, rownosc okrazen, warunki w sesjach toru.
+"""Grupa "Laps": stinty z zuzyciem opon, rownosc okrazen, warunki w sesjach toru.
 
 Sesja:  "stint & tyres" - karty stintow, wykres czasu i bieznika, lista okrazen (z pogoda),
         "corner consistency" - kazde okrazenie x kazdy zakret, kolor = strata do Twojego najlepszego,
@@ -51,8 +51,7 @@ class LapsTab:
         self.view = tk.StringVar(value=app._opt("laps_view", VIEWS[0], VIEWS))
         self.driver = tk.StringVar()
         self.limit = tk.StringVar(value=str(app.settings.get("laps_limit", "60")))
-        ttk.Label(bar, text="Show:", style="Muted.TLabel").pack(side="left")
-        self.view_cb = self._combo(bar, self.view, VIEWS, 20)
+        self.views, self.view_buttons = VIEWS, []       # przyciski widokow tworzy lmu_nav
         ttk.Label(bar, text="Driver:", style="Muted.TLabel").pack(side="left")
         self.driver_cb = self._combo(bar, self.driver, (), 26)
         ttk.Label(bar, text="Change tyres at [% tread]:", style="Muted.TLabel").pack(side="left")
@@ -120,7 +119,8 @@ class LapsTab:
 
     def _controls(self, session):
         """Na wierszu toru widok i kierowca nic nie zmieniaja - nie udajemy, ze dzialaja."""
-        self.view_cb.configure(state="readonly" if session else "disabled")
+        for b in self.view_buttons:
+            b.configure(state="normal" if session else "disabled")
         self.driver_cb.configure(state="readonly" if session else "disabled")
 
     def _message(self, text, color=MUTED):

@@ -262,6 +262,17 @@ def apply(root, font):
     style.map("TNotebook.Tab", foreground=[("selected", TEXT)], expand=[("selected", (0, 0, 0, 0))],
               background=[("selected", BG)])
 
+    # nawigacja podgladu (lmu_nav): grupa = kapsula, ekran w grupie = sam niebieski tekst
+    for name, fg in (("Group", TEXT), ("Page", ACCENT)):
+        inner = [("Radiobutton.padding", {"sticky": "nswe", "children": [
+            ("Radiobutton.label", {"sticky": ""})]})]
+        style.layout(f"{name}.TRadiobutton", [("Seg.ios", {"sticky": "nswe", "children": inner})]
+                     if name == "Group" else inner)
+        style.configure(f"{name}.TRadiobutton", padding=(14, 6) if name == "Group" else (10, 6),
+                        foreground=MUTED, font=semi, background=BG)
+        style.map(f"{name}.TRadiobutton", foreground=[("disabled", shade(MUTED, 0.5)), ("selected", fg), ("active", TEXT)],
+                  background=[("active", BG)])
+
     # listy (Treeview)
     style.configure("Treeview", rowheight=round(30 * scale(root)), font=base, background=CARD, fieldbackground=CARD,
                     foreground=TEXT, borderwidth=0, relief="flat")
@@ -426,26 +437,3 @@ def hscroll(tree):
     for c in ("#0", *tree["columns"]):
         w = int(tree.column(c, "width"))
         tree.column(c, minwidth=int(w * 0.6) if tree.column(c, "stretch") else w)
-
-
-def fit_tabs(nb, font):
-    """Za wasko na wszystkie zakladki: mniejsza czcionka i odstepy zamiast ucietych nazw."""
-    from tkinter import font as tkfont
-    style = ttk.Style(nb)
-    state = {"small": False}
-
-    def fit(e):
-        f = tkfont.Font(nb, font=(font, 10, "bold"))
-        need = sum(f.measure(nb.tab(t, "text")) + 20 for t in nb.tabs())
-        small = need > e.width
-        if small == state["small"]:
-            return
-        state["small"] = small
-        for t in nb.tabs():
-            name = nb.tab(t, "text").strip()
-            nb.tab(t, text=name if small else f"  {name}  ")
-        pad = (5, 6) if small else (9, 6)
-        style.map("TNotebook.Tab", padding=[("selected", pad)])
-        style.configure("TNotebook.Tab", padding=pad, font=(font, 9 if small else 10, "bold"))
-
-    nb.bind("<Configure>", fit, add="+")

@@ -590,7 +590,7 @@ class ChartView(tk.Frame):
         if not self.a or not self.selected:
             cv.create_text(w / 2, h / 2, fill=C_MUTED, font=(FONT, 11),
                            text="No data to chart." if not self.a else
-                           "Select drivers in the Results tab.")
+                           "Select drivers in Results → Ranking.")
             return
         panels = self._panels()
         self._pcache = panels
