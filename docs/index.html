@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LMU LoadTelemetry</title>
-<meta name="description" content="Offline telemetry for Le Mans Ultimate: record every car on track, compare your laps with rivals, plan fuel, review setups and handling.">
+<meta name="description" content="Offline telemetry for Le Mans Ultimate: record every car on track, compare your laps with rivals, check tyres and driving technique, plan fuel, review setups.">
 <meta property="og:title" content="LMU LoadTelemetry">
 <meta property="og:description" content="Offline telemetry for Le Mans Ultimate: record every car on track and see where you lose time.">
 <meta property="og:image" content="screenshots/charts-map.png">
@@ -86,7 +86,7 @@
   }
   .card h3 { margin: 0 0 6px; font-size: 17px; }
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
-  .gallery { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .gallery { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
   figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
   figure a { display: block; }
   figure img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); }
@@ -137,10 +137,10 @@
       <a class="btn coffee" href="https://buymeacoffee.com/soa1marekd">☕ Buy me a coffee</a>
     </div>
     <div class="shot-hero">
-      <a href="screenshots/charts-map.png"><img src="screenshots/charts-map.png" width="1600" height="1000"
+      <a href="screenshots/charts-map.png"><img src="screenshots/charts-map.png" width="1920" height="1200"
         alt="LMU LoadTelemetry main window: session library on the left, time delta, speed, throttle, brake and gear charts by distance, and a track map coloured by gain and loss"></a>
     </div>
-    <p class="note">All screenshots use the bundled synthetic demo session, not real player data.</p>
+    <p class="note">All screenshots use synthetic demo sessions with made-up drivers and tracks, not real player data.</p>
   </div>
 
   <section id="features">
@@ -153,8 +153,14 @@
       <div class="card"><h3>Fuel calculator</h3><p>Real consumption per lap from your recordings; fuel for qualifying, timed or lap races, and a setup saved with that fuel.</p></div>
       <div class="card"><h3>Training plan</h3><p>The corners where you lose the most, why (braking, coasting, apex speed, line) and what to try next.</p></div>
       <div class="card"><h3>Setup and handling</h3><p>Setup snapshots per lap and comparisons; understeer/oversteer, load transfer, tyres and ride height per corner phase.</p></div>
+      <div class="card"><h3>Stint and tyres</h3><p>Pace drop per lap, tread wear, tyre temperatures and how many laps are left until a tyre change.</p></div>
+      <div class="card"><h3>Driving technique</h3><p>Throttle lifts on exit, brake release and how repeatable your braking point is, plus a lap by corner consistency table.</p></div>
+      <div class="card"><h3>Two-lap replay</h3><p>Two laps start together and drive around the map, so you can watch the gap open.</p></div>
       <div class="card"><h3>Voice engineer for VR</h3><p>Lap time, gap to your best and fuel laps read out after every lap, plus a VR panel for OpenKneeboard.</p></div>
       <div class="card"><h3>Game telemetry import</h3><p>Converts LMU's built-in DuckDB telemetry into recordings, so sessions you didn't record still show up.</p></div>
+      <div class="card"><h3>Fits your tools</h3><p>TinyPedal brake zones, MoTeC .ld export (experimental) and an interactive HTML report.</p></div>
+      <div class="card"><h3>Dark or light, English or Polish</h3><p>Switch in the header. The app reopens where you were and remembers your choice.</p></div>
+      <div class="card"><h3>Light on the game</h3><p>Recording runs at low priority with a steady pace, and heavy analysis waits until you stop.</p></div>
     </div>
   </section>
 
@@ -163,28 +169,48 @@
     <p class="sub">Click any image for full size.</p>
     <div class="gallery">
       <figure>
-        <a href="screenshots/charts-map.png"><img src="screenshots/charts-map.png" loading="lazy" width="1600" height="1000" alt="Charts and track map tab comparing two drivers over a full lap"></a>
-        <figcaption><b>Charts &amp; map:</b> time delta, speed, pedals, gear and line by distance; the map shows where you gain (green) or lose (red).</figcaption>
+        <a href="screenshots/line-comparison.png"><img src="screenshots/line-comparison.png" loading="lazy" width="1920" height="1200" alt="Corner zoom: your line coloured brake / coast / full throttle against the rival's dashed one, with &quot;you brake 8 m earlier&quot; written on the map"></a>
+        <figcaption><b>Corner zoom:</b> your line coloured brake / coast / full throttle against the rival's dashed one, with &quot;you brake 8 m earlier&quot; written on the map.</figcaption>
       </figure>
       <figure>
-        <a href="screenshots/line-comparison.png"><img src="screenshots/line-comparison.png" loading="lazy" width="1600" height="1000" alt="Zoomed corner with a dark map comparing the racing lines of two drivers"></a>
-        <figcaption><b>Corner zoom:</b> braking, coasting and full-throttle phases of your line against a rival's, with braking point, apex and throttle markers.</figcaption>
+        <a href="screenshots/replay.png"><img src="screenshots/replay.png" loading="lazy" width="1920" height="1200" alt="Two-lap replay: both laps start together and drive around the map; pause, scrub or slow down to see where the gap opens"></a>
+        <figcaption><b>Two-lap replay:</b> both laps start together and drive around the map; pause, scrub or slow down to see where the gap opens.</figcaption>
       </figure>
       <figure>
-        <a href="screenshots/classes-cars.png"><img src="screenshots/classes-cars.png" loading="lazy" width="1600" height="1000" alt="Classes and cars table with best laps, gaps and sector times"></a>
-        <figcaption><b>Classes &amp; cars:</b> best laps per class, gaps, sectors and ideal laps.</figcaption>
+        <a href="screenshots/training-plan.png"><img src="screenshots/training-plan.png" loading="lazy" width="1920" height="1200" alt="Training plan: the corners that cost you the most, why, and what to try next"></a>
+        <figcaption><b>Training plan:</b> the corners that cost you the most, why, and what to try next.</figcaption>
       </figure>
       <figure>
-        <a href="screenshots/fuel-calculator.png"><img src="screenshots/fuel-calculator.png" loading="lazy" width="1600" height="1000" alt="Fuel calculator with per-lap fuel use from the recording"></a>
-        <figcaption><b>Fuel:</b> consumption per lap and stint, and how much to fuel for qualifying or a race.</figcaption>
+        <a href="screenshots/driving-technique.png"><img src="screenshots/driving-technique.png" loading="lazy" width="1920" height="1200" alt="Driving technique: throttle lifts on exit, brake release and how repeatable your braking point is, corner by corner"></a>
+        <figcaption><b>Driving technique:</b> throttle lifts on exit, brake release and how repeatable your braking point is, corner by corner.</figcaption>
       </figure>
       <figure>
-        <a href="screenshots/training-plan.png"><img src="screenshots/training-plan.png" loading="lazy" width="1600" height="1000" alt="Training plan listing the corners with the biggest time loss and tips"></a>
-        <figcaption><b>Training plan:</b> biggest losses, their causes and concrete tips.</figcaption>
+        <a href="screenshots/stint-tyres.png"><img src="screenshots/stint-tyres.png" loading="lazy" width="1920" height="1200" alt="Stint &amp; tyres: pace drop per lap, tread wear, tyre temperatures and laps left until a tyre change"></a>
+        <figcaption><b>Stint &amp; tyres:</b> pace drop per lap, tread wear, tyre temperatures and laps left until a tyre change.</figcaption>
       </figure>
       <figure>
-        <a href="screenshots/html-report.png"><img src="screenshots/html-report.png" loading="lazy" width="1600" height="1000" alt="Interactive HTML report with lap summary and brake trace"></a>
-        <figcaption><b>HTML report:</b> a self-contained interactive report with zoom, tooltips and light/dark mode.</figcaption>
+        <a href="screenshots/corner-consistency.png"><img src="screenshots/corner-consistency.png" loading="lazy" width="1920" height="1200" alt="Corner consistency: every lap × every corner, coloured by the loss to your own best there"></a>
+        <figcaption><b>Corner consistency:</b> every lap × every corner, coloured by the loss to your own best there.</figcaption>
+      </figure>
+      <figure>
+        <a href="screenshots/classes-cars.png"><img src="screenshots/classes-cars.png" loading="lazy" width="1920" height="1200" alt="Classes &amp; cars: best laps, gaps, sectors and ideal laps, separately for each class"></a>
+        <figcaption><b>Classes &amp; cars:</b> best laps, gaps, sectors and ideal laps, separately for each class.</figcaption>
+      </figure>
+      <figure>
+        <a href="screenshots/handling.png"><img src="screenshots/handling.png" loading="lazy" width="1920" height="1200" alt="Handling: understeer / oversteer, load transfer, tyres and ride height for entry, mid and exit, with setup hints"></a>
+        <figcaption><b>Handling:</b> understeer / oversteer, load transfer, tyres and ride height for entry, mid and exit, with setup hints.</figcaption>
+      </figure>
+      <figure>
+        <a href="screenshots/fuel-calculator.png"><img src="screenshots/fuel-calculator.png" loading="lazy" width="1920" height="1200" alt="Fuel: real consumption per lap and how much to put in for qualifying or a race"></a>
+        <figcaption><b>Fuel:</b> real consumption per lap and how much to put in for qualifying or a race.</figcaption>
+      </figure>
+      <figure>
+        <a href="screenshots/html-report.png"><img src="screenshots/html-report.png" loading="lazy" width="1920" height="1200" alt="HTML report: a self-contained interactive page with zoom, tooltips and light/dark mode"></a>
+        <figcaption><b>HTML report:</b> a self-contained interactive page with zoom, tooltips and light/dark mode.</figcaption>
+      </figure>
+      <figure>
+        <a href="screenshots/pl/charts-map.png"><img src="screenshots/pl/charts-map.png" loading="lazy" width="1920" height="1200" alt="In Polish: the whole interface is available in Polish"></a>
+        <figcaption><b>In Polish:</b> the whole interface is available in Polish.</figcaption>
       </figure>
     </div>
   </section>
