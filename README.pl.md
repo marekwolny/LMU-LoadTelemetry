@@ -2,9 +2,23 @@
 
 [English](README.md) · **Polski**
 
-> **Uwaga:** interfejs aplikacji, raport HTML i brief AI są teraz po angielsku. Nazwy
-> przycisków i zakładek w tym opisie pochodzą z wcześniejszej, polskiej wersji — aktualne
-> nazwy są w [README po angielsku](README.md).
+Telemetria offline do **Le Mans Ultimate**. Nagrywa **wszystkie auta na torze** i porównuje Twoje okrążenia
+z rywalami: gdzie hamują, kiedy wracają na gaz, którą linią jadą i gdzie tracisz czas. Do tego opony i stint,
+równość zakrętów, technika jazdy, setupy, paliwo, plan treningu i inżynier głosowy do VR. Interfejs jest
+**po polsku i po angielsku**, w **ciemnym albo jasnym motywie**.
+
+[![LMU LoadTelemetry: wykresy i mapa toru](docs/screenshots/pl/charts-map.png)](docs/screenshots/pl/charts-map.png)
+
+*Wykresy i mapa: delta czasu, prędkość, pedały, bieg i linia po dystansie. Mapa jest zielona tam, gdzie zyskujesz, i czerwona tam, gdzie tracisz.*
+
+| | |
+|---|---|
+| [![Zbliżenie zakrętu](docs/screenshots/pl/line-comparison.png)](docs/screenshots/pl/line-comparison.png)<br>**Zbliżenie zakrętu**: Twoja linia w kolorach hamulec / bez pedałów / pełny gaz obok linii rywala, z opisem na mapie, np. o ile metrów za wcześnie hamujesz | [![Plan treningu](docs/screenshots/pl/training-plan.png)](docs/screenshots/pl/training-plan.png)<br>**Plan treningu**: zakręty, które kosztują Cię najwięcej, dlaczego i co spróbować |
+| [![Technika jazdy](docs/screenshots/pl/driving-technique.png)](docs/screenshots/pl/driving-technique.png)<br>**Technika jazdy**: odpuszczanie gazu na wyjściu, puszczanie hamulca i powtarzalność punktu hamowania w każdym zakręcie | [![Stint i opony](docs/screenshots/pl/stint-tyres.png)](docs/screenshots/pl/stint-tyres.png)<br>**Stint i opony**: spadek tempa, zużycie bieżnika, temperatury opon i ile okrążeń zostało do zmiany |
+
+> Zrzuty pokazują **syntetyczne sesje demo** z `docs/make_showcase.py`. Kierowcy, auta i tory są zmyślone.
+> Więcej zrzutów jest w [README po angielsku](README.md). Aplikacja startuje po angielsku: kliknij **Polski**
+> w nagłówku. Raport HTML i brief AI są po angielsku.
 
 ## 0. Aplikacja offline (najprościej)
 
@@ -25,9 +39,9 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Okno otwiera się od nowa w tym samym miejscu, a wybór jest zapamiętany. Raport HTML i brief AI zostają
   po angielsku.
 - **Podgląd (prawa strona)**:
-  Ekrany są w czterech grupach: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
-  zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel) i **Laps** (Stint & tyres, Corner
-  consistency, Driving technique). Każda grupa otwiera ostatnio używany ekran:
+  Ekrany są w czterech grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
+  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo) i **Okrążenia** (Stint i opony, Równość
+  zakrętów, Technika jazdy). Każda grupa otwiera ostatnio używany ekran:
   - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
   - **Wykresy i mapa** — **delta czasu** (Porównaj X vs Y: gdzie zyskujesz/tracisz),
     stały pasek u góry z czasem obu kierowców w punkcie kursora (klik na wykresie = przypnij
@@ -332,6 +346,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `analyze.py` | wykrywanie okrążeń, stref hamowania, delty, CSV + HTML |
 | `report_template.html` | szablon raportu (bez zewnętrznych bibliotek/CDN) |
 | `make_demo.py` | syntetyczna sesja do testów bez gry |
+| `docs/make_showcase.py` | bogatsze sesje syntetyczne (dwa tory, trzy klasy) do zrzutów ekranu |
 | `lmu_app.py` | aplikacja desktopowa (nagrywanie, biblioteka sesji, podgląd wyników, brief AI) |
 | `lmu_theme.py` | wygląd w stylu iOS (zaokrąglone karty, kapsuły, przełączniki) |
 | `lmu_gamerec.py` | import nagrań wbudowanej telemetrii LMU (DuckDB) z setupem |
