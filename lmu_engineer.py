@@ -98,12 +98,16 @@ class Engineer:
         self.ve_rates: list[float] = []
         self.state = {}
         self.session = None
+        self.last_et = 0.0
         self.ve_max = 0.0
 
     def feed(self, ev: dict, lang: str = "en", fuel_on=True, time_on=True) -> str:
-        if ev.get("session") != self.session:
+        et = ev.get("et") or 0.0
+        # inna sesja albo restart tej samej (zegar sie cofnal): rekord i zuzycie od nowa
+        if ev.get("session") != self.session or et < self.last_et:
             self.reset()
             self.session = ev.get("session")
+        self.last_et = et
         t = ev.get("time") or 0
         valid_time = t > 0 and not ev.get("out_lap") and not ev.get("in_lap")
         pb = valid_time and not ev.get("invalid") and (self.best is None or t < self.best - 1e-4)

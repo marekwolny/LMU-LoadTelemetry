@@ -31,7 +31,7 @@ import re
 import signal
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import lmu_shm as L
 
@@ -42,6 +42,8 @@ SESSION_NAMES = {
     9: "warmup",
     10: "race", 11: "race", 12: "race", 13: "race",
 }
+
+RESTART_ET_DROP = 5.0      # s; mniejsze cofniecia zegara to korekty sieciowe, nie restart
 
 FIELDS = [
     "wall", "session_et", "car_et", "track", "session_id", "phase", "mode",
@@ -87,8 +89,12 @@ def fmt(v, nd=4):
 class SessionWriter:
     def __init__(self, out_dir: str, track: str, session_id: int, meta: dict):
         os.makedirs(out_dir, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        name = f"{stamp}_{sanitize(track)}_{SESSION_NAMES.get(session_id, str(session_id))}"
+        tail = f"{sanitize(track)}_{SESSION_NAMES.get(session_id, str(session_id))}"
+        start = datetime.now()
+        name = f"{start:%Y%m%d_%H%M%S}_{tail}"
+        while os.path.exists(os.path.join(out_dir, name + ".csv.gz")):   # restart w tej samej sekundzie
+            start += timedelta(seconds=1)
+            name = f"{start:%Y%m%d_%H%M%S}_{tail}"
         self.path = os.path.join(out_dir, name + ".csv.gz")
         self.meta_path = os.path.join(out_dir, name + ".metadata.json")
         self.out_dir, self.name, self.meta = out_dir, name, meta
@@ -564,6 +570,7 @@ def main(argv=None) -> int:
 
     writer = None
     cur_key = None
+    last_et = 0.0
     last_write = 0.0
     last_status = 0.0
     last_sig = None
@@ -614,7 +621,11 @@ def main(argv=None) -> int:
             track = txt(sc.mTrackName)
             session_id = int(sc.mSession)
             key = (track, session_id)
-            if key != cur_key:
+            session_et = float(sc.mCurrentET)
+            # zegar sesji cofnal sie = restart sesji (ten sam tor i numer) - osobny plik
+            restarted = session_et < last_et - RESTART_ET_DROP
+            last_et = session_et
+            if key != cur_key or restarted:
                 if writer:
                     writer.close()
                     print(f"[REC] closed {writer.path} ({writer.rows} rows)")

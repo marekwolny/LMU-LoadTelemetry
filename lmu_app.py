@@ -2818,9 +2818,10 @@ class LmuApp:
             STOP_FILE.unlink(missing_ok=True)
         except Exception:
             pass
+        # limit 25 h tylko jako bezpiecznik - 2 h ucinaly wyscigi dlugodystansowe
         cmd = [sys.executable, "-u", str(BASE / "record.py"),
                "--out", str(RECORDS), "--hz", self.hz_var.get() or "30",
-               "--max-seconds", "7200", "--stop-file", str(STOP_FILE)]
+               "--max-seconds", "90000", "--stop-file", str(STOP_FILE)]
         try:
             self.rec_proc = subprocess.Popen(
                 cmd, cwd=str(BASE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

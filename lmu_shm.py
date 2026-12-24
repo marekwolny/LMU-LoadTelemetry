@@ -466,11 +466,21 @@ class LmuSharedMemory:
         self._k32.CloseHandle.restype = wintypes.BOOL
         self._k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         self._k32.WaitForSingleObject.restype = wintypes.DWORD
+        self._k32.OpenFileMappingW.restype = wintypes.HANDLE
+        self._k32.OpenFileMappingW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
         self._k32.SetEvent.argtypes = [wintypes.HANDLE]
         self._k32.SetEvent.restype = wintypes.BOOL
 
     # -- lifecycle ----------------------------------------------------
     def open(self) -> "LmuSharedMemory":
+        # mmap(tagname=...) po cichu tworzy pusta pamiec, gdy LMU nie dziala - najpierw
+        # sprawdzamy, czy gra juz ja utworzyla. FILE_MAP_READ = 0x0004
+        probe = self._k32.OpenFileMappingW(0x0004, False, LMU_SHARED_MEMORY_FILE)
+        if not probe:
+            raise SharedMemoryError(
+                f"Cannot open '{LMU_SHARED_MEMORY_FILE}'. "
+                "Is LMU running with plugins enabled?")
+        self._k32.CloseHandle(probe)
         try:
             self._mm = mmap.mmap(-1, SIZE, tagname=LMU_SHARED_MEMORY_FILE)
         except (OSError, ValueError) as e:
