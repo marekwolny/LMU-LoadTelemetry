@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import lmu_io
 import json
 from pathlib import Path
 
@@ -45,7 +46,7 @@ def _f(x):
 
 def scan(path: Path) -> list[dict]:
     best: dict = {}
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
+    with lmu_io.open_csv(path) as f:
         r = csv.reader(f)
         try:
             head = next(r)

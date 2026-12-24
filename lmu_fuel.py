@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import lmu_io
 import json
 import math
 import statistics
@@ -27,7 +28,7 @@ def _f(x):
 def scan(path: Path, player: str | None) -> dict:
     pl = (player or "").lower().split("#")[0].strip()
     rows = []
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
+    with lmu_io.open_csv(path) as fh:
         r = csv.reader(fh)
         head = next(r)
         ix = {k: i for i, k in enumerate(head)}
