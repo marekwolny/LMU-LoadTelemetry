@@ -2,8 +2,8 @@
 
 Wejscie: zdarzenia [LAP] z record.py (czas, paliwo / energia, zuzycie, czas do konca sesji).
 Wyjscie: tekst do powiedzenia + stan dla panelu VR. Glos: Windows SAPI przez jeden staly
-proces PowerShell (System.Speech) - bez dodatkowych bibliotek. Glos angielski, jesli jest
-zainstalowany, inaczej domyslny glos systemu.
+proces PowerShell (System.Speech) - bez dodatkowych bibliotek. Glos w jezyku interfejsu
+(polski: Ustawienia > Czas i jezyk > Mowa > Dodaj glosy), inaczej angielski albo domyslny systemu.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 class Voice:
     def __init__(self, rate: int = 1):
         self.proc = None
+        self.want = "en"          # jezyk glosu, ktorego szukamy w Windows
         self.lang = "en"
         self.voice = ""
         self.rate = rate
@@ -29,7 +30,9 @@ class Voice:
         script = (
             "Add-Type -AssemblyName System.Speech;"
             "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
-            "$v=$s.GetInstalledVoices()|?{$_.Enabled -and $_.VoiceInfo.Culture.Name -like 'en*'}|select -First 1;"
+            "$all=$s.GetInstalledVoices()|?{$_.Enabled};"
+            f"$v=$all|?{{$_.VoiceInfo.Culture.Name -like '{self.want}*'}}|select -First 1;"
+            "if(!$v){$v=$all|?{$_.VoiceInfo.Culture.Name -like 'en*'}|select -First 1};"
             "if($v){$s.SelectVoice($v.VoiceInfo.Name)};"
             f"$s.Rate={self.rate};"
             "[Console]::Out.WriteLine('VOICE '+$s.Voice.Name+' '+$s.Voice.Culture.Name);[Console]::Out.Flush();"
@@ -98,12 +101,16 @@ class Engineer:
         self.ve_rates: list[float] = []
         self.state = {}
         self.session = None
+        self.last_et = 0.0
         self.ve_max = 0.0
 
     def feed(self, ev: dict, lang: str = "en", fuel_on=True, time_on=True) -> str:
-        if ev.get("session") != self.session:
+        et = ev.get("et") or 0.0
+        # inna sesja albo restart tej samej (zegar sie cofnal): rekord i zuzycie od nowa
+        if ev.get("session") != self.session or et < self.last_et:
             self.reset()
             self.session = ev.get("session")
+        self.last_et = et
         t = ev.get("time") or 0
         valid_time = t > 0 and not ev.get("out_lap") and not ev.get("in_lap")
         pb = valid_time and not ev.get("invalid") and (self.best is None or t < self.best - 1e-4)

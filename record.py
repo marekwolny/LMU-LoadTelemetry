@@ -15,6 +15,7 @@ Przyklad:
 Plik wynikowy: records/RRRRMMDD_HHMMSS_<tor>_<sesja>.csv.gz
 Obok: .chassis.csv.gz - podwozie TWOJEGO auta z pelna czestotliwoscia (naciski kol, zawieszenie,
 przeswit, poslizg opon, temperatury, przeciazenia) do analizy prowadzenia,
+.weather.csv - temperatura toru i powietrza, deszcz, mokrosc toru co 5 s,
 .metadata.json z dlugoscia toru i lista aut oraz .setupN.svm - kopia setupu auta
 (UserData/player/TempModFile.svm) z chwili startu i z kazdej zmiany w trakcie sesji.
 """
@@ -31,7 +32,8 @@ import re
 import signal
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from operator import itemgetter
 
 import lmu_shm as L
 
@@ -42,6 +44,8 @@ SESSION_NAMES = {
     9: "warmup",
     10: "race", 11: "race", 12: "race", 13: "race",
 }
+
+RESTART_ET_DROP = 5.0      # s; mniejsze cofniecia zegara to korekty sieciowe, nie restart
 
 FIELDS = [
     "wall", "session_et", "car_et", "track", "session_id", "phase", "mode",
@@ -54,6 +58,13 @@ FIELDS = [
     "cur_sector1", "cur_sector2",
     "tc_active", "abs_active", "lap_invalid",
 ]
+
+# caly wiersz formatowany jednym "%" (30 razy/s x 40 aut) - kilka razy taniej niz pole po polu
+_TEXT = {"track", "driver", "vehicle", "car_class"}
+_INT = {"session_id", "phase", "mode", "slot", "car_id", "place", "control", "is_player", "lap", "gear",
+        "in_pits", "sector", "tc", "abs", "tc_active", "abs_active", "lap_invalid"}
+ROW_FMT = ",".join("%s" if k in _TEXT else "%d" if k in _INT else "%.4f" for k in FIELDS) + "\n"
+_values = itemgetter(*FIELDS)
 
 
 def txt(b) -> str:
@@ -87,14 +98,19 @@ def fmt(v, nd=4):
 class SessionWriter:
     def __init__(self, out_dir: str, track: str, session_id: int, meta: dict):
         os.makedirs(out_dir, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        name = f"{stamp}_{sanitize(track)}_{SESSION_NAMES.get(session_id, str(session_id))}"
+        tail = f"{sanitize(track)}_{SESSION_NAMES.get(session_id, str(session_id))}"
+        start = datetime.now()
+        name = f"{start:%Y%m%d_%H%M%S}_{tail}"
+        while os.path.exists(os.path.join(out_dir, name + ".csv.gz")):   # restart w tej samej sekundzie
+            start += timedelta(seconds=1)
+            name = f"{start:%Y%m%d_%H%M%S}_{tail}"
         self.path = os.path.join(out_dir, name + ".csv.gz")
         self.meta_path = os.path.join(out_dir, name + ".metadata.json")
         self.out_dir, self.name, self.meta = out_dir, name, meta
         self.setups: list[dict] = []
         self.last_setup_text = None
         self.chassis = ChassisWriter(self.path)
+        self.weather = WeatherWriter(self.path)
         self.rows = 0
         self._raw = gzip.open(self.path, "wt", encoding="utf-8", newline="", compresslevel=6)
         self._csv = csv.writer(self._raw, lineterminator="\n")
@@ -125,8 +141,16 @@ class SessionWriter:
         print(f"[REC] setup #{n}: {entry.get('name', '?')} ({entry.get('vehicle', '')})")
 
     def write(self, row: dict) -> None:
-        self._csv.writerow([fmt(row.get(k)) for k in FIELDS])
         self.rows += 1
+        try:
+            line = ROW_FMT % _values(row)
+        except (TypeError, KeyError):           # auto bez danych scoringu: puste pola
+            line = '"'
+        if '"' in line or "nan" in line or "inf" in line or line.count(",") != len(FIELDS) - 1 \
+                or line.count("\n") != 1 or "\r" in line:
+            self._csv.writerow([fmt(row.get(k)) for k in FIELDS])       # rzadkie: cudzyslowy, NaN
+        else:
+            self._raw.write(line)
 
     def flush(self) -> None:
         try:
@@ -218,6 +242,38 @@ class ChassisWriter:
                 os.remove(self.path)
             except OSError:
                 pass
+
+
+WEATHER_FIELDS = ["wall", "session_et", "track_temp", "air_temp", "rain", "wet_avg", "wet_min",
+                  "wet_max", "clouds", "wind", "grip_level", "time_of_day"]
+WEATHER_EVERY = 5.0        # s czasu sesji
+
+
+class WeatherWriter:
+    """<nagranie>.weather.csv - warunki na torze co 5 s (temperatury [C], deszcz i mokrosc 0-1)."""
+
+    def __init__(self, base_path: str):
+        self.path = base_path[:-7] + ".weather.csv"
+        self.last = None
+        with open(self.path, "w", encoding="utf-8", newline="") as f:
+            f.write(",".join(WEATHER_FIELDS) + "\n")
+
+    def poll(self, sm, wall: float) -> None:
+        sc = sm.scoring.scoringInfo
+        et = float(sc.mCurrentET)
+        if self.last is not None and 0 <= et - self.last < WEATHER_EVERY:
+            return
+        self.last = et
+        w = sc.mWind
+        row = [wall, et, float(sc.mTrackTemp), float(sc.mAmbientTemp), float(sc.mRaining),
+               float(sc.mAvgPathWetness), float(sc.mMinPathWetness), float(sc.mMaxPathWetness),
+               float(sc.mDarkCloud), math.sqrt(w.x ** 2 + w.y ** 2 + w.z ** 2),
+               int(sc.mTrackGripLevel), float(sc.mTimeOfDay)]
+        try:
+            with open(self.path, "a", encoding="utf-8", newline="") as f:
+                f.write(",".join(str(fmt(v, 3)) for v in row) + "\n")
+        except OSError as e:
+            print(f"[REC] could not save the weather: {e}")
 
 
 class LapWatch:
@@ -380,8 +436,12 @@ def row_from_vehicle(v: dict, sm, wall: float) -> dict:
     }
 
 
-def vehicles_full(sm):
-    """Jak L.vehicles(), ale z pelnym zestawem pol do CSV."""
+def vehicles_full(sm, seen=None):
+    """Jak L.vehicles(), ale z pelnym zestawem pol do CSV.
+
+    seen: slownik miedzy odczytami; auto, ktorego dane sie nie zmienily, nie jest czytane od nowa
+    (rywale online odswiezaja sie ~5 razy/s, a odczytow jest 30).
+    """
     scoring = {}
     n = min(max(int(sm.scoring.scoringInfo.mNumVehicles), 0), L.MAX_VEHICLES)
     for i in range(n):
@@ -392,6 +452,14 @@ def vehicles_full(sm):
     for i in range(min(int(sm.telemetry.activeVehicles), L.MAX_VEHICLES)):
         t = sm.telemetry.telemInfo[i]
         s = scoring.get(int(t.mID))
+        if seen is not None:
+            pos = t.mPos
+            sig = (i, t.mElapsedTime, pos.x, pos.z, t.mUnfilteredThrottle, t.mUnfilteredBrake, t.mLapNumber,
+                   (s.mLapDist, s.mPlace, s.mBestLapTime, s.mLastLapTime, s.mInPits, s.mControl) if s else None)
+            old = seen.get(int(t.mID))
+            if old and old[0] == sig:
+                out.append(old[1])
+                continue
         vel = (float(t.mLocalVel.x), float(t.mLocalVel.y), float(t.mLocalVel.z))
         out.append({
             "slot": i,
@@ -437,6 +505,8 @@ def vehicles_full(sm):
             "cur_sector1": float(s.mCurSector1) if s else None,
             "cur_sector2": float(s.mCurSector2) if s else None,
         })
+        if seen is not None:
+            seen[int(t.mID)] = sig, out[-1]
     return out
 
 
@@ -546,6 +616,7 @@ def main(argv=None) -> int:
     signal.signal(signal.SIGINT, _sig)
     signal.signal(signal.SIGTERM, _sig)
 
+    L.lower_priority()          # gra ma pierwszenstwo do procesora
     period = 1.0 / max(args.hz, 1.0)
     try:
         shm = L.LmuSharedMemory().open()
@@ -564,10 +635,13 @@ def main(argv=None) -> int:
 
     writer = None
     cur_key = None
-    last_write = 0.0
+    last_et = 0.0
     last_status = 0.0
     last_sig = None
     car_sig = {}
+    seen = {}
+    next_read = next_stop = time.perf_counter()
+    changed_at = time.time()
     setup_watch = SetupWatch()
     lap_watch = LapWatch()
     t0 = time.time()
@@ -580,26 +654,26 @@ def main(argv=None) -> int:
             pass
     try:
         while not stop["flag"]:
-            if stop_file and os.path.exists(stop_file):
+            if stop_file and time.perf_counter() >= next_stop and os.path.exists(stop_file):
                 print(f"[REC] found stop file {stop_file} - stopping")
                 break
             if args.max_seconds and time.time() - t0 >= args.max_seconds:
                 print(f"[REC] {args.max_seconds:g} s elapsed - stopping")
                 break
-            if shm.has_events:
-                # krotki timeout: nie zakladamy, ze event przychodzi przy kazdej klatce telemetrii
-                shm.wait_update(max(5, int(period * 1000)))
-            else:
-                time.sleep(period)
+            if time.perf_counter() >= next_stop:
+                next_stop = time.perf_counter() + 0.25
+            # rowny krok wedlug wlasnego zegara: nie dotykamy eventow gry i nie krecimy sie w petli,
+            # gdy event zostaje ustawiony; pauza lub menu = tylko 10 odczytow/s
+            idle = time.time() - changed_at > 2.0
+            next_read = max(next_read + (max(period, 0.1) if idle else period), time.perf_counter() + 0.001)
+            time.sleep(max(0.001, next_read - time.perf_counter()))
             now = time.time()
-            if now - last_write < period - 0.002:
-                continue
             try:
                 sm = shm.snapshot()
             except Exception as e:
                 print(f"[REC] lost shared memory: {e}")
                 break
-            vs = vehicles_full(sm)
+            vs = vehicles_full(sm, seen)
             if not vs:
                 if now - last_status >= 5.0:
                     last_status = now
@@ -614,7 +688,11 @@ def main(argv=None) -> int:
             track = txt(sc.mTrackName)
             session_id = int(sc.mSession)
             key = (track, session_id)
-            if key != cur_key:
+            session_et = float(sc.mCurrentET)
+            # zegar sesji cofnal sie = restart sesji (ten sam tor i numer) - osobny plik
+            restarted = session_et < last_et - RESTART_ET_DROP
+            last_et = session_et
+            if key != cur_key or restarted:
                 if writer:
                     writer.close()
                     print(f"[REC] closed {writer.path} ({writer.rows} rows)")
@@ -622,6 +700,8 @@ def main(argv=None) -> int:
                 meta = build_meta(sm, wall)
                 writer = SessionWriter(args.out, track, session_id, meta)
                 cur_key = key
+                seen.clear()
+                car_sig.clear()
                 # new session: otherwise the first [LAP] uses the previous session's lap and fuel
                 lap_watch = LapWatch()
                 setup_watch.poll(writer, float(sc.mCurrentET), now, force=True)
@@ -633,6 +713,7 @@ def main(argv=None) -> int:
             if not args.keep_duplicates and sig == last_sig:
                 continue
             last_sig = sig
+            changed_at = now
             for v in vs:
                 if args.driver and args.driver.lower() not in v["driver"].lower():
                     continue
@@ -644,9 +725,9 @@ def main(argv=None) -> int:
                     continue
                 car_sig[v["id"]] = csig
                 writer.write(row_from_vehicle(v, sm, now))
-            last_write = now
             pv = next((v for v in vs if v["slot"] == int(sm.telemetry.playerVehicleIdx)), None)
             writer.chassis.write(sm, now, pv["lap_dist"] if pv else None)
+            writer.weather.poll(sm, now)
             setup_watch.poll(writer, float(sc.mCurrentET), now)
             lap_watch.poll(sm, vs)
 

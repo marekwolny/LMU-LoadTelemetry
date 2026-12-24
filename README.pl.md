@@ -2,9 +2,23 @@
 
 [English](README.md) · **Polski**
 
-> **Uwaga:** interfejs aplikacji, raport HTML i brief AI są teraz po angielsku. Nazwy
-> przycisków i zakładek w tym opisie pochodzą z wcześniejszej, polskiej wersji — aktualne
-> nazwy są w [README po angielsku](README.md).
+Telemetria offline do **Le Mans Ultimate**. Nagrywa **wszystkie auta na torze** i porównuje Twoje okrążenia
+z rywalami: gdzie hamują, kiedy wracają na gaz, którą linią jadą i gdzie tracisz czas. Do tego opony i stint,
+równość zakrętów, technika jazdy, setupy, paliwo, plan treningu i inżynier głosowy do VR. Interfejs jest
+**po polsku i po angielsku**, w **ciemnym albo jasnym motywie**.
+
+[![LMU LoadTelemetry: wykresy i mapa toru](docs/screenshots/pl/charts-map.png)](docs/screenshots/pl/charts-map.png)
+
+*Wykresy i mapa: delta czasu, prędkość, pedały, bieg i linia po dystansie. Mapa jest zielona tam, gdzie zyskujesz, i czerwona tam, gdzie tracisz.*
+
+| | |
+|---|---|
+| [![Zbliżenie zakrętu](docs/screenshots/pl/line-comparison.png)](docs/screenshots/pl/line-comparison.png)<br>**Zbliżenie zakrętu**: Twoja linia w kolorach hamulec / bez pedałów / pełny gaz obok linii rywala, z opisem na mapie, np. o ile metrów za wcześnie hamujesz | [![Plan treningu](docs/screenshots/pl/training-plan.png)](docs/screenshots/pl/training-plan.png)<br>**Plan treningu**: zakręty, które kosztują Cię najwięcej, dlaczego i co spróbować |
+| [![Technika jazdy](docs/screenshots/pl/driving-technique.png)](docs/screenshots/pl/driving-technique.png)<br>**Technika jazdy**: odpuszczanie gazu na wyjściu, puszczanie hamulca i powtarzalność punktu hamowania w każdym zakręcie | [![Stint i opony](docs/screenshots/pl/stint-tyres.png)](docs/screenshots/pl/stint-tyres.png)<br>**Stint i opony**: spadek tempa, zużycie bieżnika, temperatury opon i ile okrążeń zostało do zmiany |
+
+> Zrzuty pokazują **syntetyczne sesje demo** z `docs/make_showcase.py`. Kierowcy, auta i tory są zmyślone.
+> Więcej zrzutów jest w [README po angielsku](README.md). Aplikacja startuje po angielsku: kliknij **Polski**
+> w nagłówku. Raport HTML i brief AI są po angielsku.
 
 ## 0. Aplikacja offline (najprościej)
 
@@ -21,8 +35,14 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Niebieskie = jeszcze bez analizy (dwuklik / Enter analizuje). **Wiersz toru** = analiza
   ze wszystkich sesji z tego toru. Szukanie po torze lub kierowcy, filtr typu sesji,
   „Analizuj nowe” przetwarza wszystko naraz. Prawy przycisk = menu.
+- **Motyw i język (nagłówek)** — **Dark theme / Light theme** (Ciemny / Jasny motyw) oraz **Polski / English**.
+  Okno otwiera się od nowa w tym samym miejscu, a wybór jest zapamiętany. Raport HTML i brief AI zostają
+  po angielsku.
 - **Podgląd (prawa strona)**:
-  - **Wyniki** — ranking, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
+  Ekrany są w czterech grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
+  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo) i **Okrążenia** (Stint i opony, Równość
+  zakrętów, Technika jazdy). Każda grupa otwiera ostatnio używany ekran:
+  - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
   - **Wykresy i mapa** — **delta czasu** (Porównaj X vs Y: gdzie zyskujesz/tracisz),
     stały pasek u góry z czasem obu kierowców w punkcie kursora (klik na wykresie = przypnij
     kursor, klik w pinezkę = odepnij) i szczegółami odcinka: czas, prędkość wejścia / min. /
@@ -131,6 +151,31 @@ W raporcie HTML:
 - **zoom**: przeciągnij po wykresie, `+`/`−`, dwuklik lub **Reset zoom**,
 - mapa toru z markerami `H1…Hn`, checkbox **Pokaż linie zaznaczonych kierowców**,
 - tooltipy, tryb jasny/ciemny, tabele i eksport CSV.
+
+### Nowe: opony, równość, pogoda, odtwarzanie
+
+- Grupa **Laps** — wszystkie okrążenia sesji. *Stint & tyres*: karty stintów (średnie tempo, zmiana
+  tempa na okrążenie, zużycie opon, za ile okrążeń opona dojdzie do wybranego bieżnika), wykresy
+  i lista okrążeń z paliwem, temperaturą opon i warunkami. *Corner consistency*: każde okrążenie
+  × każdy zakręt, kolor = strata do Twojego najlepszego przejazdu. Dane opon są tylko dla Twojego
+  auta. Na wierszu toru: Twoje sesje obok siebie z warunkami.
+- **Driving technique** (w grupie *Laps*, tylko Twoje auto) — trzy pomiary pod trening pedałów,
+  dla każdego zakrętu ze wszystkich czystych okrążeń:
+  - *Throttle lifts on exit*: odjęcia gazu na wyjściu. Pedał spada o co najmniej 10 punktów i wraca, zanim
+    pełny gaz utrzyma się przez 1,5 s. Zmiany biegów i działanie TC się nie liczą.
+  - *Brake release*: ile trwa puszczanie hamulca, ile razy 60% nacisku znika w 0,2 s, ile razy wciskasz
+    ponownie i ile hamulca zostaje przy dużym skręcie (celuj poniżej 10%).
+  - *Repeatability*: rozrzut punktu hamowania, najniższej prędkości i miejsca pełnego gazu.
+
+  Wiersz toru pokazuje to samo dla każdej sesji, więc widać, czy trening działa. Działa też na starszych
+  nagraniach.
+- **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
+  w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
+- **Mniejsze okno i skalowanie Windows** — paski narzędzi zawijają się do drugiego wiersza, szerokie
+  tabele mają poziomy pasek przewijania, a w bardzo niskim oknie najpierw znikają wykresy biegów i linii
+  (wszystkie widać na pełnym ekranie). Szerokość listy sesji zmienisz, przeciągając podział; zapisuje się.
+- **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
+  (`*.weather.csv`).
 
 ---
 
@@ -301,6 +346,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `analyze.py` | wykrywanie okrążeń, stref hamowania, delty, CSV + HTML |
 | `report_template.html` | szablon raportu (bez zewnętrznych bibliotek/CDN) |
 | `make_demo.py` | syntetyczna sesja do testów bez gry |
+| `docs/make_showcase.py` | bogatsze sesje syntetyczne (dwa tory, trzy klasy) do zrzutów ekranu |
 | `lmu_app.py` | aplikacja desktopowa (nagrywanie, biblioteka sesji, podgląd wyników, brief AI) |
 | `lmu_theme.py` | wygląd w stylu iOS (zaokrąglone karty, kapsuły, przełączniki) |
 | `lmu_gamerec.py` | import nagrań wbudowanej telemetrii LMU (DuckDB) z setupem |
@@ -314,6 +360,13 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_view.py` | wykresy i mapa toru w aplikacji (tkinter Canvas) |
 | `ai_coach.py` | generator briefu dla AI (`ai_brief.md`) |
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
+| `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + ekrany grupy „Laps” |
+| `lmu_i18n.py`, `lmu_i18n_pl.py` | polski interfejs: tłumaczenie przy wyświetlaniu i słownik |
+| `lmu_nav.py` | cztery grupy i ich ekrany |
+| `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
+| `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
+| `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |
+| `tests/` | testy na danych syntetycznych: `python -m unittest discover -s tests` |
 | `to_tinypedal.py` | eksport najlepszych okrążeń do TinyPedal (`.tplap`) |
 | `START_LMU_TELEMETRY.cmd` | dwuklik uruchamia aplikację |
 | `records_demo/`, `analysis_demo/` | przykład/demo (dane **syntetyczne**) |
@@ -367,6 +420,7 @@ zrzucie `LMU_Data` (np. `python lmu_shm.py plik.bin`).
 | Objaw | Przyczyna / rozwiązanie |
 |---|---|
 | `Nie moge otworzyc 'LMU_Data'` | LMU nie działa albo `Enable external plugins` jest wyłączone |
+| gra traci FPS podczas nagrywania | ustaw **Hz** na 10-15; nagrywanie i tak ma niższy priorytet procesora niż gra, czyta w stałym rytmie i zwalnia, gdy gra jest w pauzie |
 | `active=0` | menu/monitor/garage — wejdź na tor lub odtwórz replay |
 | Wszystkie `gaz/ham` = 0 | sesja w menu; albo wersja eksponuje tylko obserwowane auto (sekcja 5) |
 | Gra nie startuje | działa `lmu-spoof` (fałszywy proces, port 6397, `LMU_Data`) — zamknij go |
@@ -389,6 +443,17 @@ tabele czasów, strefy hamowania, delty i gotowy prompt dla AI.
 - Aplikacja ma przycisk **Brief AI** z kopiowaniem do schowka.
 - Opcjonalne wysłanie do Claude API można dodać, jeśli masz `ANTHROPIC_API_KEY`;
   domyślnie wszystko zostaje lokalnie.
+
+## Eksport do MoTeC i2
+
+```
+python to_motec.py records/plik.csv.gz                       # Twoje auto, cała sesja
+python to_motec.py records/plik.csv.gz --driver "Bacon"      # rywal
+```
+
+W aplikacji: przycisk **Export to MoTeC**. Pliki trafiają do `motec/`: `.ld` (kanały, domyślnie
+50 Hz, `--hz`) i `.ldx` (znaczniki okrążeń) — trzymaj je razem. Układ pliku jest według publicznych
+opisów formatu i **nie był jeszcze otwarty w MoTeC i2**.
 
 ## 10a. Eksport do TinyPedal (referencja w delcie i widgecie)
 

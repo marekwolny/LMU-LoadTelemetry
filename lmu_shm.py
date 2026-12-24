@@ -442,6 +442,23 @@ class SharedMemoryError(RuntimeError):
     pass
 
 
+_VEH_SCORING = SharedMemoryObjectOut.scoring.offset + SharedMemoryScoringData.vehScoringInfo.offset
+_N_SCORING = SharedMemoryObjectOut.scoring.offset + ScoringInfoV01.mNumVehicles.offset
+_N_TELEM = SharedMemoryObjectOut.telemetry.offset
+_TELEM = _N_TELEM + SharedMemoryTelemetryData.telemInfo.offset
+
+
+def lower_priority() -> None:
+    """Ten proces ustepuje grze: Windows daje mu procesor dopiero, gdy gra go nie potrzebuje."""
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)       # BELOW_NORMAL_PRIORITY_CLASS
+    except (AttributeError, OSError):
+        pass                                                        # nie Windows
+
+
 class LmuSharedMemory:
     """Podlaczenie do zywego LMU_Data z uzyciem locka i eventow LMU.
 
@@ -466,11 +483,21 @@ class LmuSharedMemory:
         self._k32.CloseHandle.restype = wintypes.BOOL
         self._k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         self._k32.WaitForSingleObject.restype = wintypes.DWORD
+        self._k32.OpenFileMappingW.restype = wintypes.HANDLE
+        self._k32.OpenFileMappingW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
         self._k32.SetEvent.argtypes = [wintypes.HANDLE]
         self._k32.SetEvent.restype = wintypes.BOOL
 
     # -- lifecycle ----------------------------------------------------
     def open(self) -> "LmuSharedMemory":
+        # mmap(tagname=...) po cichu tworzy pusta pamiec, gdy LMU nie dziala - najpierw
+        # sprawdzamy, czy gra juz ja utworzyla. FILE_MAP_READ = 0x0004
+        probe = self._k32.OpenFileMappingW(0x0004, False, LMU_SHARED_MEMORY_FILE)
+        if not probe:
+            raise SharedMemoryError(
+                f"Cannot open '{LMU_SHARED_MEMORY_FILE}'. "
+                "Is LMU running with plugins enabled?")
+        self._k32.CloseHandle(probe)
         try:
             self._mm = mmap.mmap(-1, SIZE, tagname=LMU_SHARED_MEMORY_FILE)
         except (OSError, ValueError) as e:
@@ -528,15 +555,26 @@ class LmuSharedMemory:
         return True
 
     def snapshot(self) -> SharedMemoryObjectOut:
+        """Kopia pamieci gry (bez scoringStream i pustych miejsc na auta - te sa wyzerowane)."""
         if not self._mm:
             raise SharedMemoryError("LMU_Data is not open")
-        raw = self._mm[:SIZE]
+        # tylko zajete miejsca na auta: przy 20 autach to 1/5 calej pamieci (320 kB dla 104 aut)
+        n = max(0, min(MAX_VEHICLES, max(self._int(_N_TELEM, 1), self._int(_N_SCORING, 4)) + 1))
+        parts = [(0, _VEH_SCORING + n * ctypes.sizeof(VehicleScoringInfoV01)),
+                 (_N_TELEM, _TELEM + n * ctypes.sizeof(TelemInfoV01))]
+        raw = [self._mm[a:b] for a, b in parts]
         for _ in range(5):
-            raw2 = self._mm[:SIZE]
+            raw2 = [self._mm[a:b] for a, b in parts]
             if raw2 == raw:
-                return SharedMemoryObjectOut.from_buffer_copy(raw)
+                break
             raw = raw2
-        return SharedMemoryObjectOut.from_buffer_copy(raw)
+        sm = SharedMemoryObjectOut()
+        for (a, _b), data in zip(parts, raw):
+            ctypes.memmove(ctypes.addressof(sm) + a, data, len(data))
+        return sm
+
+    def _int(self, pos: int, size: int) -> int:
+        return int.from_bytes(self._mm[pos:pos + size], "little")
 
 
 def _main(argv: list[str]) -> int:

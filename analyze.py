@@ -84,7 +84,8 @@ def expand_inputs(items):
         else:
             g = glob.glob(it)
             out.extend(sorted(g) if g else [it])
-    return out
+    # <nagranie>.chassis.csv.gz to dane podwozia, nie osobne nagranie
+    return [p for p in out if not p.endswith(".chassis.csv.gz")]
 
 
 # ------------------------------------------------------------------ 1. okrazenia
