@@ -33,6 +33,7 @@ import signal
 import sys
 import time
 from datetime import datetime, timedelta
+from operator import itemgetter
 
 import lmu_shm as L
 
@@ -57,6 +58,13 @@ FIELDS = [
     "cur_sector1", "cur_sector2",
     "tc_active", "abs_active", "lap_invalid",
 ]
+
+# caly wiersz formatowany jednym "%" (30 razy/s x 40 aut) - kilka razy taniej niz pole po polu
+_TEXT = {"track", "driver", "vehicle", "car_class"}
+_INT = {"session_id", "phase", "mode", "slot", "car_id", "place", "control", "is_player", "lap", "gear",
+        "in_pits", "sector", "tc", "abs", "tc_active", "abs_active", "lap_invalid"}
+ROW_FMT = ",".join("%s" if k in _TEXT else "%d" if k in _INT else "%.4f" for k in FIELDS) + "\n"
+_values = itemgetter(*FIELDS)
 
 
 def txt(b) -> str:
@@ -133,8 +141,16 @@ class SessionWriter:
         print(f"[REC] setup #{n}: {entry.get('name', '?')} ({entry.get('vehicle', '')})")
 
     def write(self, row: dict) -> None:
-        self._csv.writerow([fmt(row.get(k)) for k in FIELDS])
         self.rows += 1
+        try:
+            line = ROW_FMT % _values(row)
+        except (TypeError, KeyError):           # auto bez danych scoringu: puste pola
+            line = '"'
+        if '"' in line or "nan" in line or "inf" in line or line.count(",") != len(FIELDS) - 1 \
+                or line.count("\n") != 1 or "\r" in line:
+            self._csv.writerow([fmt(row.get(k)) for k in FIELDS])       # rzadkie: cudzyslowy, NaN
+        else:
+            self._raw.write(line)
 
     def flush(self) -> None:
         try:
@@ -420,8 +436,12 @@ def row_from_vehicle(v: dict, sm, wall: float) -> dict:
     }
 
 
-def vehicles_full(sm):
-    """Jak L.vehicles(), ale z pelnym zestawem pol do CSV."""
+def vehicles_full(sm, seen=None):
+    """Jak L.vehicles(), ale z pelnym zestawem pol do CSV.
+
+    seen: slownik miedzy odczytami; auto, ktorego dane sie nie zmienily, nie jest czytane od nowa
+    (rywale online odswiezaja sie ~5 razy/s, a odczytow jest 30).
+    """
     scoring = {}
     n = min(max(int(sm.scoring.scoringInfo.mNumVehicles), 0), L.MAX_VEHICLES)
     for i in range(n):
@@ -432,6 +452,14 @@ def vehicles_full(sm):
     for i in range(min(int(sm.telemetry.activeVehicles), L.MAX_VEHICLES)):
         t = sm.telemetry.telemInfo[i]
         s = scoring.get(int(t.mID))
+        if seen is not None:
+            pos = t.mPos
+            sig = (i, t.mElapsedTime, pos.x, pos.z, t.mUnfilteredThrottle, t.mUnfilteredBrake, t.mLapNumber,
+                   (s.mLapDist, s.mPlace, s.mBestLapTime, s.mLastLapTime, s.mInPits, s.mControl) if s else None)
+            old = seen.get(int(t.mID))
+            if old and old[0] == sig:
+                out.append(old[1])
+                continue
         vel = (float(t.mLocalVel.x), float(t.mLocalVel.y), float(t.mLocalVel.z))
         out.append({
             "slot": i,
@@ -477,6 +505,8 @@ def vehicles_full(sm):
             "cur_sector1": float(s.mCurSector1) if s else None,
             "cur_sector2": float(s.mCurSector2) if s else None,
         })
+        if seen is not None:
+            seen[int(t.mID)] = sig, out[-1]
     return out
 
 
@@ -586,6 +616,7 @@ def main(argv=None) -> int:
     signal.signal(signal.SIGINT, _sig)
     signal.signal(signal.SIGTERM, _sig)
 
+    L.lower_priority()          # gra ma pierwszenstwo do procesora
     period = 1.0 / max(args.hz, 1.0)
     try:
         shm = L.LmuSharedMemory().open()
@@ -605,10 +636,12 @@ def main(argv=None) -> int:
     writer = None
     cur_key = None
     last_et = 0.0
-    last_write = 0.0
     last_status = 0.0
     last_sig = None
     car_sig = {}
+    seen = {}
+    next_read = next_stop = time.perf_counter()
+    changed_at = time.time()
     setup_watch = SetupWatch()
     lap_watch = LapWatch()
     t0 = time.time()
@@ -621,26 +654,26 @@ def main(argv=None) -> int:
             pass
     try:
         while not stop["flag"]:
-            if stop_file and os.path.exists(stop_file):
+            if stop_file and time.perf_counter() >= next_stop and os.path.exists(stop_file):
                 print(f"[REC] found stop file {stop_file} - stopping")
                 break
             if args.max_seconds and time.time() - t0 >= args.max_seconds:
                 print(f"[REC] {args.max_seconds:g} s elapsed - stopping")
                 break
-            if shm.has_events:
-                # krotki timeout: nie zakladamy, ze event przychodzi przy kazdej klatce telemetrii
-                shm.wait_update(max(5, int(period * 1000)))
-            else:
-                time.sleep(period)
+            if time.perf_counter() >= next_stop:
+                next_stop = time.perf_counter() + 0.25
+            # rowny krok wedlug wlasnego zegara: nie dotykamy eventow gry i nie krecimy sie w petli,
+            # gdy event zostaje ustawiony; pauza lub menu = tylko 10 odczytow/s
+            idle = time.time() - changed_at > 2.0
+            next_read = max(next_read + (max(period, 0.1) if idle else period), time.perf_counter() + 0.001)
+            time.sleep(max(0.001, next_read - time.perf_counter()))
             now = time.time()
-            if now - last_write < period - 0.002:
-                continue
             try:
                 sm = shm.snapshot()
             except Exception as e:
                 print(f"[REC] lost shared memory: {e}")
                 break
-            vs = vehicles_full(sm)
+            vs = vehicles_full(sm, seen)
             if not vs:
                 if now - last_status >= 5.0:
                     last_status = now
@@ -667,6 +700,8 @@ def main(argv=None) -> int:
                 meta = build_meta(sm, wall)
                 writer = SessionWriter(args.out, track, session_id, meta)
                 cur_key = key
+                seen.clear()
+                car_sig.clear()
                 # new session: otherwise the first [LAP] uses the previous session's lap and fuel
                 lap_watch = LapWatch()
                 setup_watch.poll(writer, float(sc.mCurrentET), now, force=True)
@@ -678,6 +713,7 @@ def main(argv=None) -> int:
             if not args.keep_duplicates and sig == last_sig:
                 continue
             last_sig = sig
+            changed_at = now
             for v in vs:
                 if args.driver and args.driver.lower() not in v["driver"].lower():
                     continue
@@ -689,7 +725,6 @@ def main(argv=None) -> int:
                     continue
                 car_sig[v["id"]] = csig
                 writer.write(row_from_vehicle(v, sm, now))
-            last_write = now
             pv = next((v for v in vs if v["slot"] == int(sm.telemetry.playerVehicleIdx)), None)
             writer.chassis.write(sm, now, pv["lap_dist"] if pv else None)
             writer.weather.poll(sm, now)

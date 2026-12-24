@@ -40,6 +40,8 @@ Everything lives in **one window**, and you browse results inside the app (no br
   the analysis across all sessions on that track. You can search by track or driver and
   filter by session type. **Analyze new** processes everything at once. Right-click opens
   a menu.
+- **Theme and language (header)**: **Dark theme** / **Light theme** and **Polski** / **English**. The window
+  reopens in the same place; the choice is remembered. The HTML report and the AI brief stay in English.
 - **Viewer (right)**:
   Screens are grouped in four: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
   zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel) and **Laps** (Stint & tyres, Corner
@@ -371,6 +373,7 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `ai_coach.py` | AI brief generator (`ai_brief.md`) |
 | `track_analysis.py` | per-track analysis: 3 best laps + faster/sector filter |
 | `lmu_laps.py`, `lmu_laps_ui.py` | all laps: corner times, stints, tyre wear, weather + the Laps screens |
+| `lmu_i18n.py`, `lmu_i18n_pl.py` | Polish interface: translation at display time and its dictionary |
 | `lmu_nav.py` | the four groups and their screens |
 | `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
 | `lmu_replay.py` | replay of two laps on the track map |
@@ -429,6 +432,7 @@ If an LMU update changes the structure layout, verify the offsets on a fresh `LM
 | Symptom | Cause / fix |
 |---|---|
 | `Cannot open 'LMU_Data'` | LMU is not running or `Enable external plugins` is off |
+| the game loses FPS while recording | set **Hz** to 10-15; recording already runs below the game's CPU priority, reads at a fixed pace and slows down when the game is paused |
 | `active=0` | menu/monitor/garage: get on track or play a replay |
 | All throttle/brake = 0 | session is in the menu; or this version only exposes the spectated car (section 5) |
 | The game does not start | `lmu-spoof` is running (fake process, port 6397, `LMU_Data`): close it |

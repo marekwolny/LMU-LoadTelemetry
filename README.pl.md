@@ -21,6 +21,9 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Niebieskie = jeszcze bez analizy (dwuklik / Enter analizuje). **Wiersz toru** = analiza
   ze wszystkich sesji z tego toru. Szukanie po torze lub kierowcy, filtr typu sesji,
   „Analizuj nowe” przetwarza wszystko naraz. Prawy przycisk = menu.
+- **Motyw i język (nagłówek)** — **Dark theme / Light theme** (Ciemny / Jasny motyw) oraz **Polski / English**.
+  Okno otwiera się od nowa w tym samym miejscu, a wybór jest zapamiętany. Raport HTML i brief AI zostają
+  po angielsku.
 - **Podgląd (prawa strona)**:
   Ekrany są w czterech grupach: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
   zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel) i **Laps** (Stint & tyres, Corner
@@ -343,6 +346,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `ai_coach.py` | generator briefu dla AI (`ai_brief.md`) |
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
 | `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + ekrany grupy „Laps” |
+| `lmu_i18n.py`, `lmu_i18n_pl.py` | polski interfejs: tłumaczenie przy wyświetlaniu i słownik |
 | `lmu_nav.py` | cztery grupy i ich ekrany |
 | `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
 | `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
@@ -401,6 +405,7 @@ zrzucie `LMU_Data` (np. `python lmu_shm.py plik.bin`).
 | Objaw | Przyczyna / rozwiązanie |
 |---|---|
 | `Nie moge otworzyc 'LMU_Data'` | LMU nie działa albo `Enable external plugins` jest wyłączone |
+| gra traci FPS podczas nagrywania | ustaw **Hz** na 10-15; nagrywanie i tak ma niższy priorytet procesora niż gra, czyta w stałym rytmie i zwalnia, gdy gra jest w pauzie |
 | `active=0` | menu/monitor/garage — wejdź na tor lub odtwórz replay |
 | Wszystkie `gaz/ham` = 0 | sesja w menu; albo wersja eksponuje tylko obserwowane auto (sekcja 5) |
 | Gra nie startuje | działa `lmu-spoof` (fałszywy proces, port 6397, `LMU_Data`) — zamknij go |

@@ -36,6 +36,7 @@ import lmu_results
 import lmu_engineer
 import lmu_fuel
 import lmu_handling
+import lmu_i18n
 import lmu_laps
 import lmu_laps_ui
 import lmu_nav
@@ -63,6 +64,8 @@ FILTERS = [
     ("everyone", "all"),
 ]
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+# analizy i eksporty licza w tle: gra ma pierwszenstwo do procesora
+BACKGROUND = NO_WINDOW | (subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0)
 CHILD_ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
 
 # record.py status line: "[REC] track | session | cars=N | best=97.707 (driver) | 123 rows | 1.2 MB"
@@ -71,18 +74,19 @@ REC_STATUS_RE = re.compile(
     r"best=(?P<best>\S+)(?: \((?P<who>.*?)\))? \| (?P<rows>\d+) rows \| "
     r"(?P<mb>[\d.]+) MB")
 
+tone = lmu_theme.tone
 C_BG = lmu_theme.BG
 C_CARD = lmu_theme.CARD
 C_TEXT = lmu_theme.TEXT
 C_MUTED = lmu_theme.MUTED
 C_LINE = lmu_theme.LINE
 C_ACCENT = lmu_theme.ACCENT
-C_OK = "#248a3d"
-C_WARN = "#c93400"
-C_ERR = "#d70015"
+C_OK = tone("#248a3d")
+C_WARN = tone("#c93400")
+C_ERR = tone("#d70015")
 C_REC = lmu_theme.RED
-C_ME = "#fff5d6"
-C_GROUP = "#f7f7fa"
+C_ME = tone("#fff5d6")
+C_GROUP = tone("#f7f7fa")
 FONT = FONT_UI
 
 
@@ -145,6 +149,7 @@ def short_name(n, k=22):
 
 class LmuApp:
     def __init__(self, root: tk.Tk):
+        lmu_i18n.install()
         self.root = root
         self.engineer = lmu_engineer.Engineer()
         self.voice = lmu_engineer.Voice()
@@ -154,6 +159,8 @@ class LmuApp:
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         self.root.geometry(f"{min(round(1440 * k), sw)}x{min(round(900 * k), sh)}")
         self.root.minsize(min(round(1100 * k), sw), min(round(700 * k), sh - 80))
+        lmu_theme.title_bar(self.root)
+        self.voice.want = lmu_i18n.LANG
         self.q: queue.Queue = queue.Queue()
         self.sessions = {}        # stem -> info
         self.tracks = {}          # track -> info
@@ -175,11 +182,45 @@ class LmuApp:
         self._build()
         self._bind_keys()
         self.refresh_library(select=self.settings.get("selected"))
+        self._reopen(self.settings.get("reopen"))
         self.root.after(100, self._poll_queue)
         # indeks zapisanych setupow (1000+ plikow) budujemy w tle, zeby zakladka Setup byla od razu
         threading.Thread(target=lmu_setup.library, daemon=True).start()
         self.root.after(1000, self._tick)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    def restart_with(self, key, value):
+        """Zmiana motywu albo jezyka: zapisuje wybor i otwiera okno od nowa w tym samym miejscu."""
+        if self._recording() or self.busy:
+            messagebox.showinfo("Theme and language", (
+                "Stop the recording first: this change restarts the window." if self._recording() else
+                "Wait for the current task to finish: this change restarts the window."))
+            return
+        self.settings[key] = value
+        self.settings["reopen"] = {"page": self.vnb.index("current"), "state": self.root.state(),
+                                   "geometry": self.root.geometry()}
+        if not self.save_settings():
+            return
+        try:
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]], cwd=str(BASE))
+        except OSError as e:
+            self.log(f"ERROR: {e}")
+            return
+        self.voice.stop()
+        self.root.destroy()
+
+    def _reopen(self, was):
+        """Miejsce okna i zakladka sprzed zmiany motywu lub jezyka."""
+        self.settings.pop("reopen", None)
+        if not isinstance(was, dict):
+            return
+        try:
+            self.root.geometry(was["geometry"])
+            if was["state"] == "zoomed":
+                self.root.state("zoomed")
+            self.vnb.select(was["page"])
+        except (KeyError, tk.TclError):
+            pass
 
     def _opt(self, key, default, allowed):
         """Saved option, or the default when it is not one of the current choices."""
@@ -199,14 +240,21 @@ class LmuApp:
         header.pack(fill="x")
         tk.Label(header, text="LMU Telemetry", background=C_BG, foreground=C_TEXT,
                  font=(FONT, 22, "bold")).pack(side="left", padx=(18, 12), pady=(12, 2))
-        tk.Label(header, text="recording · analysis · rival comparison — offline",
-                 background=C_BG, foreground=C_MUTED, font=(FONT, 10)).pack(side="left", pady=(14, 0))
         self.pill = ttk.Label(header, text="● Ready", style="PillOk.TLabel")
         self.pill.pack(side="right", padx=18, pady=(12, 0))
         ttk.Button(header, text="Recordings folder",
                    command=lambda: self._open_path(RECORDS)).pack(side="right", pady=(12, 0))
         self.btn_probe = ttk.Button(header, text="Test connection", command=self.run_probe)
         self.btn_probe.pack(side="right", padx=(0, 8), pady=(12, 0))
+        dark = lmu_theme.IS_DARK
+        for text, key, value in (("Light theme" if dark else "Dark theme", "theme", "light" if dark else "dark"),
+                                 ("English", "lang", "en") if lmu_i18n.LANG == "pl" else ("Polski", "lang", "pl")):
+            ttk.Button(header, text=text, style="Link.TButton",
+                       command=lambda k=key, v=value: self.restart_with(k, v)).pack(
+                side="right", padx=(0, 8), pady=(12, 0))
+        # na koncu: w waskim oknie obcinany jest ten opis, a nie przyciski
+        tk.Label(header, text="recording · analysis · rival comparison — offline",
+                 anchor="w", background=C_BG, foreground=C_MUTED, font=(FONT, 10)).pack(side="left", pady=(14, 0))
         self.header_line = tk.Frame(self.root, height=0, background=C_BG)
         self.header_line.pack(fill="x")
 
@@ -348,7 +396,7 @@ class LmuApp:
         self.search_var = tk.StringVar()
         ent = ttk.Entry(bar, textvariable=self.search_var)
         ent.pack(side="left", fill="x", expand=True)
-        self._placeholder(ent, "Search track or driver…")
+        self._placeholder(ent, lmu_i18n.tr("Search track or driver…"))
         self.search_var.trace_add("write", lambda *a: self._fill_library())
         self.sess_filter = tk.StringVar(value="all")
         cb = ttk.Combobox(bar, textvariable=self.sess_filter, width=10, state="readonly",
@@ -777,7 +825,10 @@ class LmuApp:
             return
         if self.voice_on.get():
             self.voice.ensure()
-        msg = self.engineer.feed(ev, "en")
+        lang = self.voice.lang if self.voice_on.get() else lmu_i18n.LANG
+        msg = self.engineer.feed(ev, lang)
+        if lang == "pl":
+            msg = lmu_i18n.polish(msg)
         self.log(f"engineer: {msg}")
         if self.voice_on.get() and msg:
             self.voice.say(msg)
@@ -788,8 +839,11 @@ class LmuApp:
         if self.voice_on.get():
             def hello():
                 self.voice.ensure()
-                self.voice.say("Engineer ready.")
+                pl = self.voice.lang == "pl"
+                self.voice.say(lmu_i18n.polish("Engineer ready.") if pl else "Engineer ready.")
                 self.q.put(("log", f"voice: {self.voice.voice}"))
+                if lmu_i18n.LANG == "pl" and not pl:
+                    self.q.put(("log", "no Polish voice in Windows: speaking English"))
             threading.Thread(target=hello, daemon=True).start()
         else:
             self.voice.stop()
@@ -949,8 +1003,8 @@ class LmuApp:
             self.fu_tree.heading(c, text=text)
             self.fu_tree.column(c, width=width, anchor="center")
         self.fu_tree.tag_configure("grp", font=(FONT, 10, "bold"), background=C_GROUP)
-        self.fu_tree.tag_configure("skip", foreground="#aeaeb2")
-        self.fu_tree.tag_configure("empty", background="#ffe5e3")
+        self.fu_tree.tag_configure("skip", foreground=tone("#aeaeb2"))
+        self.fu_tree.tag_configure("empty", background=tone("#ffe5e3"))
         sb = ttk.Scrollbar(box, orient="vertical", command=self.fu_tree.yview)
         self.fu_tree.configure(yscrollcommand=sb.set)
         self.fu_tree.pack(side="left", fill="both", expand=True)
@@ -1070,7 +1124,7 @@ class LmuApp:
                            f"Start {st['start_fuel']:.1f} L at {r:.2f} L/lap = fuel for "
                            f"{st['start_fuel'] / r:.1f} laps." if r else "")
                     if msg:
-                        tk.Label(self.fu_stints, text=msg, background="#ffe5e3", foreground=C_ERR,
+                        tk.Label(self.fu_stints, text=msg, background=tone("#ffe5e3"), foreground=C_ERR,
                                  font=(FONT, 9, "bold"), anchor="w", padx=10, pady=4).pack(fill="x")
         if not laps:
             self.fu_info.configure(text="None of your laps in these sessions have fuel data.",
@@ -1264,8 +1318,8 @@ class LmuApp:
             self.hd_tree.heading(c, text=text)
             self.hd_tree.column(c, width=width, anchor=anchor, stretch=c == "hint")
         self.hd_tree.tag_configure("corner", font=(FONT, 10, "bold"), background=C_GROUP)
-        self.hd_tree.tag_configure("us", background="#fff0e0")
-        self.hd_tree.tag_configure("os", background="#e6f0ff")
+        self.hd_tree.tag_configure("us", background=tone("#fff0e0"))
+        self.hd_tree.tag_configure("os", background=tone("#e6f0ff"))
         sb = ttk.Scrollbar(box, orient="vertical", command=self.hd_tree.yview)
         self.hd_tree.configure(yscrollcommand=sb.set)
         self.hd_tree.pack(side="left", fill="both", expand=True)
@@ -1403,7 +1457,7 @@ class LmuApp:
         for ph, lab in H.PHASES:
             vals = [c["phases"][ph].get("bal") for c in a["corners"] if c["phases"][ph].get("bal") is not None]
             v = statistics.fmean(vals) if vals else None
-            col = C_TEXT if v is None or abs(v) < H.BAL_TH else ("#c25e00" if v > 0 else C_ACCENT)
+            col = C_TEXT if v is None or abs(v) < H.BAL_TH else (tone("#c25e00") if v > 0 else C_ACCENT)
             lines.append((f"{lab}: {H.describe_bal(v)}", col))
         self._hd_card("Balance (average)", lines)
         ty = a["tyres"]
@@ -1540,7 +1594,7 @@ class LmuApp:
         self.su_tree.column("val", width=300, anchor="w")
         self.su_tree.column("cmp", width=300, anchor="w")
         self.su_tree.tag_configure("grp", font=(FONT, 10, "bold"), background=C_GROUP)
-        self.su_tree.tag_configure("diff", background="#fff1d6")
+        self.su_tree.tag_configure("diff", background=tone("#fff1d6"))
         sb = ttk.Scrollbar(box, orient="vertical", command=self.su_tree.yview)
         self.su_tree.configure(yscrollcommand=sb.set)
         self.su_tree.pack(side="left", fill="both", expand=True)
@@ -1764,7 +1818,7 @@ class LmuApp:
             "gap": ("Gap", 70, "center"), "pct": ("%", 54, "center"),
             "d1": ("Δ S1", 74, "center"), "d2": ("Δ S2", 74, "center"), "d3": ("Δ S3", 74, "center"),
             "s1": ("S1", 62, "center"), "s2": ("S2", 62, "center"), "s3": ("S3", 62, "center"),
-            "ideal": ("Ideal", 82, "center"), "laps": ("Laps", 44, "center"),
+            "ideal": ("Ideal", 82, "center"), "laps": ("Laps", 72, "center"),
             "sess": ("Session", 120, "w")}.items():
             self.cls_tree.heading(c, text=text)
             self.cls_tree.column(c, width=width, anchor=anchor, stretch=c in ("driver", "car"))
@@ -1979,7 +2033,7 @@ class LmuApp:
         sel = self.cls_tree.selection()
         if not sel or not self.view:
             return
-        name = str(self.cls_tree.set(sel[0], "driver")).replace("  (you)", "")
+        name = str(self.cls_tree.set(sel[0], "driver")).split("  (")[0]
         if not name:
             return
         hit = next((n for n in self.view.drivers
@@ -2048,6 +2102,7 @@ class LmuApp:
                 "auto_analyze": bool(self.auto_analyze_var.get()),
                 "map_delta": bool(self.map_delta_var.get()),
                 "hz": self.hz_var.get(),
+                **{k: self.settings[k] for k in ("theme", "lang", "reopen") if k in self.settings},
                 "replay_speed": self.replay.speed.get(),
                 "sash": self._sash,
                 **self.laps_tab.settings(),
@@ -2068,8 +2123,10 @@ class LmuApp:
                 "selected": self.current,
             }
             SETTINGS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        except Exception:
-            pass
+            return True
+        except Exception as e:
+            self.log(f"Could not save: {e}")
+            return False
 
     def toggle_log(self, save=True):
         self.log_visible = not self.log_visible
@@ -2090,7 +2147,7 @@ class LmuApp:
         if "report ready" in low or "saved:" in low or text.startswith("[OK]"):
             tag = "ok"
         self.log_text.configure(state="normal")
-        self.log_text.insert("end", f"[{ts}] {text}\n", tag)
+        self.log_text.insert("end", f"[{ts}] {lmu_i18n.tr(text)}\n", tag)
         self.log_text.see("end")
         self.log_text.configure(state="disabled")
 
@@ -2476,7 +2533,7 @@ class LmuApp:
                 on = n in sel
                 lab = tk.Label(self.legend, text=("■ " if on else "□ ") + short_name(n, 16),
                                background=C_CARD if on else C_BG,
-                               foreground=a.colors[n] if on else "#aeaeb2",
+                               foreground=a.colors[n] if on else tone("#aeaeb2"),
                                font=(FONT, 9, "bold" if on else "normal"), padx=6, pady=2,
                                cursor="hand2", relief="flat", borderwidth=0)
                 lab.grid(row=i // 5, column=1 + i % 5, sticky="w", padx=(0, 4), pady=1)
@@ -2618,6 +2675,8 @@ class LmuApp:
         try:
             import ai_coach
             text = ai_coach.build_brief(info["outdir"], self._player_for(info))
+            if lmu_i18n.LANG == "pl":
+                text += "\n\nAnswer in Polish.\n"
             (info["outdir"] / "ai_brief.md").write_text(text, encoding="utf-8")
         except Exception as e:
             text = f"Could not build the brief: {e}"
@@ -2726,7 +2785,7 @@ class LmuApp:
                 p = subprocess.Popen(cmd, cwd=str(BASE), stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True,
                                      encoding="utf-8", errors="replace",
-                                     env=CHILD_ENV, creationflags=NO_WINDOW)
+                                     env=CHILD_ENV, creationflags=BACKGROUND)
                 tail = []
                 for line in p.stdout:
                     line = line.rstrip()
@@ -2956,7 +3015,7 @@ class LmuApp:
             self.rec_proc = subprocess.Popen(
                 cmd, cwd=str(BASE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
-                env=CHILD_ENV, creationflags=NO_WINDOW)
+                env=CHILD_ENV, creationflags=BACKGROUND)
         except Exception as e:
             self.rec_proc = None
             messagebox.showerror("Recording", f"Could not start: {e}")

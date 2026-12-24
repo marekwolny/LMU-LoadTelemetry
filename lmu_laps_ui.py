@@ -18,9 +18,10 @@ import lmu_theme
 from lmu_view import FONT, MapView, fmt_lap, short
 
 BG, CARD, TEXT, MUTED = lmu_theme.BG, lmu_theme.CARD, lmu_theme.TEXT, lmu_theme.MUTED
-WARN = "#c93400"
-GOOD, MID, BAD = "#c9efd3", "#ffffff", "#ffb3ad"
-TYRE_COL = ("#007aff", "#ff3b30", "#28b14c", "#af52de")
+tone = lmu_theme.tone
+WARN = tone("#c93400")
+GOOD, MID, BAD = tone("#c9efd3"), CARD, tone("#ffb3ad")
+TYRE_COL = (tone("#007aff"), tone("#ff3b30"), tone("#28b14c"), tone("#af52de"))
 KINDS = {"out": "out lap", "in": "in lap", "in/out": "in + out", "fly": "timed"}
 VIEWS = ("stint & tyres", "corner consistency", "driving technique")
 STINT_COLS = {"stint": ("Stint", 48), "lap": ("Lap", 44), "kind": ("Type", 70), "time": ("Time", 82),
@@ -68,7 +69,7 @@ class LapsTab:
         self.table = ttk.Frame(f)
         self.tree = ttk.Treeview(self.table, show="headings", selectmode="browse")
         self.tree.tag_configure("skip", foreground=MUTED)
-        self.tree.tag_configure("best", background="#fff5d6")
+        self.tree.tag_configure("best", background=tone("#fff5d6"))
         self.tree.bind("<Double-1>", self._tech_double)
         self._scrolled(self.table, self.tree)
         self.heat_box = ttk.Frame(f)
@@ -293,7 +294,7 @@ class LapsTab:
             for i in range(3):
                 v = lo + (hi - lo) * i / 2
                 y = B - (B - T) * i / 2
-                cv.create_line(L, y, R, y, fill="#ececf0")
+                cv.create_line(L, y, R, y, fill=tone("#ececf0"))
                 cv.create_text(L - 6, y, anchor="e", text=fmt(v), fill=MUTED, font=(FONT, 8))
             step = max(1, round((x1 - x0) / 10))
             for n in range(x0, x1 + 1, step):
@@ -305,10 +306,10 @@ class LapsTab:
         X, Y = panel(0, "Lap time by lap", min(ts) - pad, max(ts) + pad, fmt_lap)
         for a, b in zip(ok, ok[1:]):
             if a["stint"] == b["stint"]:
-                cv.create_line(X(a["lap"]), Y(a["time"]), X(b["lap"]), Y(b["time"]), fill="#9ccaff", width=2)
+                cv.create_line(X(a["lap"]), Y(a["time"]), X(b["lap"]), Y(b["time"]), fill=tone("#9ccaff"), width=2)
         for l in ok:
             x, y = X(l["lap"]), Y(l["time"])
-            cv.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#007aff", outline=CARD)
+            cv.create_oval(x - 3, y - 3, x + 3, y + 3, fill=tone("#007aff"), outline=CARD)
         if not worn:
             return
         lim = self._limit()
