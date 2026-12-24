@@ -406,6 +406,17 @@ tabele czasów, strefy hamowania, delty i gotowy prompt dla AI.
 - Opcjonalne wysłanie do Claude API można dodać, jeśli masz `ANTHROPIC_API_KEY`;
   domyślnie wszystko zostaje lokalnie.
 
+## Eksport do MoTeC i2
+
+```
+python to_motec.py records/plik.csv.gz                       # Twoje auto, cała sesja
+python to_motec.py records/plik.csv.gz --driver "Bacon"      # rywal
+```
+
+W aplikacji: przycisk **Export to MoTeC**. Pliki trafiają do `motec/`: `.ld` (kanały, domyślnie
+50 Hz, `--hz`) i `.ldx` (znaczniki okrążeń) — trzymaj je razem. Układ pliku jest według publicznych
+opisów formatu i **nie był jeszcze otwarty w MoTeC i2**.
+
 ## 10a. Eksport do TinyPedal (referencja w delcie i widgecie)
 
 `to_tinypedal.py` zamienia najlepsze okrążenie z nagrania na plik TinyPedal
@@ -431,17 +442,6 @@ Uwagi:
 - Klasa musi się zgadzać z tą w grze (`mVehicleClass`), inaczej TinyPedal
   nie dopasuje okrążenia do toru i klasy.
 - Wymaga TinyPedal z gałęzią `feature/best-lap-telemetry` (Best Lap Manager).
-
-## 10b. Eksport do MoTeC i2
-
-```
-python to_motec.py records/plik.csv.gz                       # Twoje auto, cała sesja
-python to_motec.py records/plik.csv.gz --driver "Bacon"      # rywal
-```
-
-W aplikacji: przycisk **Export to MoTeC**. Pliki trafiają do `motec/`: `.ld` (kanały, domyślnie
-50 Hz, `--hz`) i `.ldx` (znaczniki okrążeń) — trzymaj je razem. Układ pliku jest według publicznych
-opisów formatu i **nie był jeszcze otwarty w MoTeC i2**.
 
 ## 11. Fair play / bezpieczeństwo
 

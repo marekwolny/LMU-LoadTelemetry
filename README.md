@@ -138,7 +138,7 @@ Everything lives in **one window**, and you browse results inside the app (no br
 - **Weather**: new recordings store track and air temperature, rain and track wetness every 5 s
   (`*.weather.csv`), shown under the session title and in **Laps & tyres**.
 - **HTML report** opens the full report in the browser; **TinyPedal** exports the lap of the
-  selected driver (or yours); **Export to MoTeC** exports their whole session (section 10b).
+  selected driver (or yours); **Export to MoTeC** exports their whole session.
 
 Settings (driver, rival filter, options) are saved in `lmu_app_settings.json`.
 Session reports go to `analysis/<file name>/`, the track report to `analysis/track_<track>/`.
@@ -436,6 +436,18 @@ If an LMU update changes the structure layout, verify the offsets on a fresh `LM
 - Optionally sending it to the Claude API could be added if you have `ANTHROPIC_API_KEY`;
   by default everything stays local.
 
+## Export to MoTeC i2
+
+```
+python to_motec.py records/file.csv.gz                       # your car, the whole session
+python to_motec.py records/file.csv.gz --driver "Bacon"      # a rival
+```
+
+Files go to `motec/`: `.ld` (channels, 50 Hz by default, `--hz`) and `.ldx` (lap markers); keep both
+together. Your car also gets chassis channels (g-forces, tyres, brakes, suspension, ride height).
+Rivals' pedals online are sparse and late, see section 1. The file layout follows public descriptions
+of the format and has **not been opened in MoTeC i2 yet**.
+
 ## 10a. Export to TinyPedal (reference for the delta and widget)
 
 `to_tinypedal.py` turns the best lap from a recording into a TinyPedal Best Lap file
@@ -460,18 +472,6 @@ Notes:
 - The class must match the in-game one (`mVehicleClass`), otherwise TinyPedal will not match
   the lap to the track and class.
 - Requires TinyPedal with the `feature/best-lap-telemetry` branch (Best Lap Manager).
-
-## 10b. Export to MoTeC i2
-
-```
-python to_motec.py records/file.csv.gz                       # your car, the whole session
-python to_motec.py records/file.csv.gz --driver "Bacon"      # a rival
-```
-
-Files go to `motec/`: `.ld` (channels, 50 Hz by default, `--hz`) and `.ldx` (lap markers); keep both
-together. Your car also gets chassis channels (g-forces, tyres, brakes, suspension, ride height).
-Rivals' pedals online are sparse and late, see section 1. The file layout follows public descriptions
-of the format and has **not been opened in MoTeC i2 yet**.
 
 ## 11. Fair play / safety
 
