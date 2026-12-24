@@ -1,0 +1,87 @@
+# Buduje aplikacje Windows i sprawdza ja na zywo: instalacja, praca w tle, automatyczna aktualizacja.
+# Na main: jesli numer z lmu_version.py nie ma jeszcze wydania, publikuje je. Zainstalowane aplikacje
+# pobiora je same.
+name: windows-app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tests -v
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: packaging/requirements.txt
+      - id: version
+        shell: bash
+        run: echo "version=$(python -c 'import lmu_version; print(lmu_version.VERSION)')" >> "$GITHUB_OUTPUT"
+      - run: python -m pip install --disable-pip-version-check -r packaging/requirements.txt
+      - run: python -m PyInstaller packaging/app.spec --noconfirm
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup --version=6.7.1 -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Qp "/DAppVersion=${{ steps.version.outputs.version }}" packaging\installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+          # "nowsza wersja" do proby aktualizacji: ten sam program i jeden plik wiecej
+          Set-Content "dist\LMU LoadTelemetry\_internal\update_test.txt" "99.0.0"
+          & $iscc /Qp "/O$PWD\dist\newer" "/DAppVersion=99.0.0" packaging\installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install, use and update the app
+        run: python packaging/try_installed.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/LMU-LoadTelemetry-Setup-*.exe
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - id: known
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already released"; else echo "new=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.known.outputs.new
+        uses: actions/download-artifact@v4
+        with:
+          name: installer
+      - if: steps.known.outputs.new
+        run: gh release create "$TAG" LMU-LoadTelemetry-Setup-*.exe --target "$GITHUB_SHA" --title "$TAG" --generate-notes

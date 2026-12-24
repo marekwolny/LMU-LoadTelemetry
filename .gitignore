@@ -19,3 +19,7 @@ Thumbs.db
 # ustawienia aplikacji
 lmu_app_settings.json
 lmu_app_error.log
+
+# budowanie aplikacji Windows
+build/
+dist/

@@ -6,7 +6,26 @@
 > przycisków i zakładek w tym opisie pochodzą z wcześniejszej, polskiej wersji — aktualne
 > nazwy są w [README po angielsku](README.md).
 
-## 0. Aplikacja offline (najprościej)
+## Aplikacja Windows (sama się aktualizuje)
+
+Pobierz **`LMU-LoadTelemetry-Setup-….exe`** z
+[najnowszego wydania](https://github.com/marekwolny/LMU-LoadTelemetry/releases/latest) i uruchom. Nie wymaga
+Pythona ani uprawnień administratora. Instalator nie jest podpisany, więc Windows SmartScreen może
+ostrzec: **Więcej informacji → Uruchom mimo to**.
+
+- **Aktualizacje**: aplikacja sprawdza nowe wydanie po starcie i co 6 godzin, pobiera je w tle (nigdy
+  w trakcie nagrywania), porównuje SHA-256 i instaluje po zamknięciu okna. **Uruchom ponownie
+  i zaktualizuj** robi to od razu. Kliknij numer wersji w prawym dolnym rogu, żeby sprawdzić ręcznie albo
+  wyłączyć automat.
+- **Twoje dane** (nagrania, analizy, ustawienia) leżą poza folderem programu, domyślnie w
+  `%LOCALAPPDATA%\LMU LoadTelemetry`. Aktualizacja i odinstalowanie ich nie ruszają. Jeśli używasz już
+  aplikacji ze źródeł, przy pierwszym starcie wskaż jej folder (albo później: numer wersji → **Zmień
+  folder danych**), a wszystkie nagrania będą na miejscu.
+- **Wydanie nowej wersji**: podnieś `VERSION` w `lmu_version.py` i scal do `main`.
+  `.github/workflows/windows-app.yml` zbuduje instalator, wypróbuje go na Windows (instalacja,
+  aktualizacja, odinstalowanie) i opublikuje wydanie.
+
+## 0. Uruchamianie ze źródeł
 
 Kliknij dwuklikiem **`START_LMU_TELEMETRY.cmd`** (albo `pythonw lmu_app.py`).
 Aplikacja jest w całości lokalna — nie wymaga internetu.
@@ -353,6 +372,8 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |
 | `tests/` | testy na danych syntetycznych: `python -m unittest discover -s tests` |
 | `to_tinypedal.py` | eksport najlepszych okrążeń do TinyPedal (`.tplap`) |
+| `lmu_start.py`, `lmu_paths.py`, `packaging/` | zainstalowana aplikacja Windows: start, folder danych, instalator |
+| `lmu_update.py`, `lmu_update_ui.py`, `lmu_version.py` | automatyczne aktualizacje i numer wersji |
 | `START_LMU_TELEMETRY.cmd` | dwuklik uruchamia aplikację |
 | `records_demo/`, `analysis_demo/` | przykład/demo (dane **syntetyczne**) |
 

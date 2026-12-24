@@ -13,15 +13,16 @@ import math
 import struct
 import tkinter as tk
 import zlib
-from pathlib import Path
 from tkinter import ttk
+
+import lmu_paths
 
 
 
 def saved(key, default, allowed):
     """Ustawienie potrzebne, zanim powstanie okno (motyw, jezyk)."""
     try:
-        v = json.loads(Path(__file__).with_name("lmu_app_settings.json").read_text(encoding="utf-8")).get(key)
+        v = json.loads((lmu_paths.DATA / "lmu_app_settings.json").read_text(encoding="utf-8")).get(key)
     except (OSError, ValueError, AttributeError):
         v = None
     return v if v in allowed else default

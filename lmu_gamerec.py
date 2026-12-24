@@ -760,3 +760,13 @@ def import_all(records: Path, analysis_dir: Path, player: str | None, log=print)
             reg[p.name] = {"size": p.stat().st_size, "skip": True, "error": str(e)}
         _write_reg(reg_path, reg)
     return done
+
+
+if __name__ == "__main__":
+    # szybka diagnostyka: czy import z gry ma czym czytac i skad
+    print("telemetry folder:", telemetry_dir() or "not found")
+    if available():
+        import duckdb
+        print("duckdb: ok", duckdb.connect().execute("SELECT version()").fetchone()[0])
+    else:
+        print("duckdb: missing")

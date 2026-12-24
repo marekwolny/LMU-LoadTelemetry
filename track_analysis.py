@@ -32,8 +32,9 @@ from pathlib import Path
 
 import analyze
 import ai_coach
+import lmu_paths
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA
 RECORDS = BASE / "records"
 ANALYSIS = BASE / "analysis"
 MAX_DRIVERS = 8
@@ -462,7 +463,7 @@ def build(selected_names, best_by_driver, files, track, track_len, player, outdi
         "synthetic": False, "reference": ref_name, "player": player,
         "drivers": drv_payload, "braking": table, "summary": dsum,
     }
-    tpl_path = BASE / "report_template.html"
+    tpl_path = lmu_paths.CODE / "report_template.html"
     tpl = tpl_path.read_text(encoding="utf-8")
     page = tpl.replace("__DATA_JSON__",
                        json.dumps(payload, ensure_ascii=False, separators=(",", ":"))

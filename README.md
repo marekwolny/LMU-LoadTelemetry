@@ -10,7 +10,8 @@ and compares your laps with your rivals': where they brake, where they get back 
 throttle, which line they take and where you lose time. It also covers setups, fuel,
 handling, a training plan and a voice race engineer for VR.
 
-- Pure Python standard library + tkinter: no server, no account, no internet needed.
+- No server and no account. The installed Windows app only goes online to look for its own updates
+  (you can turn that off); run from source, it never does.
 - Everything happens in one window. The HTML report is optional.
 
 > Screenshots below show the app running on the **synthetic demo session**
@@ -24,10 +25,29 @@ handling, a training plan and a voice race engineer for VR.
 
 If the tool helps you go faster, you can [buy me a coffee ☕](https://buymeacoffee.com/soa1marekd).
 
-## 0. Offline app (the easy way)
+## Windows app (updates itself)
+
+Download **`LMU-LoadTelemetry-Setup-….exe`** from the
+[latest release](https://github.com/marekwolny/LMU-LoadTelemetry/releases/latest) and run it. It needs
+neither Python nor administrator rights. The installer is not signed, so Windows SmartScreen may warn
+about it: **More info → Run anyway**.
+
+- **Updates**: the app checks for a new release at start and every 6 hours, downloads it in the
+  background (never while recording), verifies its SHA-256 and installs it after you close the
+  window. **Restart and update** does it right away. Click the version number in the bottom right corner to
+  check by hand or to turn automatic updates off.
+- **Your data** (recordings, analyses, settings) is kept outside the program folder, by default in
+  `%LOCALAPPDATA%\LMU LoadTelemetry`. Updating or uninstalling never touches it. If you already use the app
+  from source, point the installed one to that folder at first start (or later: version number →
+  **Change data folder**) and all your recordings are there.
+- **Publishing a version**: raise `VERSION` in `lmu_version.py` and merge to `main`.
+  `.github/workflows/windows-app.yml` builds the installer, tries it on Windows (install, update, uninstall)
+  and publishes the release.
+
+## 0. Running from source
 
 Double-click **`START_LMU_TELEMETRY.cmd`** (or run `pythonw lmu_app.py`).
-The app is fully local and needs no internet connection.
+From source the app is fully local and needs no internet connection.
 
 Everything lives in **one window**, and you browse results inside the app (no browser needed):
 
@@ -380,6 +400,8 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `to_motec.py` | export of a session to MoTeC i2 (`.ld` + `.ldx`) |
 | `tests/` | tests on synthetic data: `python -m unittest discover -s tests` |
 | `to_tinypedal.py` | export of best laps to TinyPedal (`.tplap`) |
+| `lmu_start.py`, `lmu_paths.py`, `packaging/` | installed Windows app: start, data folder, installer |
+| `lmu_update.py`, `lmu_update_ui.py`, `lmu_version.py` | automatic updates and the version number |
 | `START_LMU_TELEMETRY.cmd` | double-click to start the app |
 | `records_demo/`, `analysis_demo/` | example/demo (**synthetic** data) |
 | `docs/` | screenshots and the GitHub Pages landing page |
