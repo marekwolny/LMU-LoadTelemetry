@@ -64,6 +64,16 @@ def window():
     return user32.FindWindowW("TkTopLevel", "LMU Telemetry")
 
 
+def setup_running():
+    """Uchwyt trzeba zamknac: otwarty sam podtrzymuje blokade i instalator "nigdy sie nie konczy"."""
+    k = ctypes.windll.kernel32
+    k.OpenMutexW.restype = ctypes.c_void_p
+    h = k.OpenMutexW(0x00100000, False, "LMULoadTelemetrySetup")
+    if h:
+        k.CloseHandle(ctypes.c_void_p(h))
+    return bool(h)
+
+
 def close_window():
     user32.PostMessageW(window(), 0x0010, 0, 0)     # WM_CLOSE, jak klikniecie X
 
@@ -122,7 +132,7 @@ time.sleep(2)
 assert not NEW_FILE.exists(), "nothing may change while the app is open"
 close_window()
 wait("updated after closing", lambda: installed_version() == "99.0.0" and NEW_FILE.exists(), 90)
-wait("installer finished", lambda: not ctypes.windll.kernel32.OpenMutexW(0x00100000, False, "LMULoadTelemetrySetup"), 30)
+wait("installer finished", lambda: not setup_running(), 30)
 assert not window(), "closing the app must not reopen it"
 
 # --- "Uruchom ponownie i zaktualizuj": instalator czeka na zamkniecie i otwiera okno
