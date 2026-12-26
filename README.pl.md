@@ -61,7 +61,7 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Ekrany są w pięciu grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
   Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo), **Okrążenia** (Stint i opony, Równość
   zakrętów, Technika jazdy) i **Wyścig** (Plan wyścigu, Postoje, Oszczędzanie paliwa). Każda grupa otwiera ostatnio używany ekran:
-  - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
+  - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; kolorowy kwadracik wybiera kierowców do wykresów,
   - **Wykresy i mapa** — **delta czasu** (Porównaj X vs Y: gdzie zyskujesz/tracisz),
     stały pasek u góry z czasem obu kierowców w punkcie kursora (klik na wykresie = przypnij
     kursor, klik w pinezkę = odepnij) i szczegółami odcinka: czas, prędkość wejścia / min. /
@@ -412,6 +412,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_vr_ui.py`, `lmu_refs.py` | okno „Panele VR”; najszybsze okrążenia, historia i okrążenie do delty (`best_laps/`) |
 | `lmu_shift.py` | najlepsze obroty zmiany biegu dla auta: opublikowane, policzone z nagrań albo oszacowane |
 | `lmu_gameapi.py` | pytania do działającej gry (tylko odczyt): czas postoju, pogoda, zapas opon |
+| `lmu_work.py` | czyta nagrania w osobnych procesach o niskim priorytecie, żeby okno działało płynnie |
 | `lmu_nav.py` | pięć grup i ich ekrany |
 | `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
 | `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |

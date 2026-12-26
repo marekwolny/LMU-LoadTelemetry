@@ -160,7 +160,10 @@ class StrategyTab:
             e.bind("<KeyRelease>", lambda ev, k=key: self._typed(k))
             e.bind("<FocusIn>", lambda ev: ev.widget.select_range(0, "end"))
             e.bind("<FocusOut>", lambda ev: self._show_values())
-        who = field(13, "Drivers", ttk.Entry(form, textvariable=self.drivers, width=10))
+        who = field(13, "Drivers", ttk.Entry(form, textvariable=self.drivers, width=20))
+        who.grid_configure(sticky="we")             # w waskim oknie to pole sie zweza, reszta zostaje cala
+        form.columnconfigure(7, weight=1)
+        form.columnconfigure(8, weight=1000)
         spins += [who, field(14, "Stints in a row", spin(self.row, 1, 6, 1))]
         for w in spins:
             w.bind("<KeyRelease>", lambda e: self._changed())

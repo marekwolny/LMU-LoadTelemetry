@@ -77,7 +77,7 @@ Everything lives in **one window**, and you browse results inside the app (no br
   Screens are grouped in five: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
   zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel), **Laps** (Stint & tyres, Corner
   consistency, Driving technique) and **Race** (Race plan, Pit stops, Fuel saving). Each group reopens the screen you used last:
-  - **Ranking**: positions, gap, average Δ braking / throttle; ☐/☑ selects which drivers
+  - **Ranking**: positions, gap, average Δ braking / throttle; the coloured square selects which drivers
     appear in the charts,
   - **Charts & map**: **time delta** (**Compare** X **vs** Y: where you gain or lose). A fixed
     bar at the top shows both drivers' times at the cursor (click on a chart pins the cursor,
@@ -434,6 +434,7 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `vr_panel.py`, `lmu_live.py` | live VR panels (own process) and the values they show |
 | `lmu_vr_ui.py`, `lmu_refs.py` | "VR panels" window; fastest laps, history and the lap for the delta (`best_laps/`) |
 | `lmu_shift.py` | best upshift rpm per car: published, measured from recordings, or a guess |
+| `lmu_work.py` | reads recordings in separate low-priority processes, so the window stays smooth |
 | `lmu_nav.py` | the five groups and their screens |
 | `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
 | `lmu_replay.py` | replay of two laps on the track map |
