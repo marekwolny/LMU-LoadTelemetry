@@ -19,6 +19,10 @@ Thumbs.db
 # ustawienia aplikacji
 lmu_app_settings.json
 lmu_app_error.log
+vr_panels.json
+vr_windows.json
+shift_points.json
+best_laps/
 
 # budowanie aplikacji Windows
 build/

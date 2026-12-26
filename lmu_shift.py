@@ -1,8 +1,8 @@
 """Obroty, przy ktorych warto wrzucic wyzszy bieg, dla kazdego auta w LMU.
 
 Zrodla, od najwazniejszego:
-  own        policzone z Twoich nagran (shift_points.json w folderze danych),
   published  tabela GT3, ktora zmierzyl Blamant (MIT, patrz THIRD_PARTY_NOTICES.md),
+  own        policzone z Twoich nagran (shift_points.json w folderze danych),
   measured   policzone ta sama metoda z nagran autora programu,
   limiter    brak danych: tuz przed odcieciem podanym przez gre - tylko oszacowanie.
 
@@ -31,7 +31,8 @@ OWN = lmu_paths.DATA / "shift_points.json"
 BIN = 100                   # obr/min na jeden punkt krzywej silnika
 ROLL = 0.15                 # opor toczenia [m/s2]
 MARGIN = 50                 # tyle przed odcieciem, gdy silnik ciagnie do konca
-MIN_BIN = 25                # probek w przedziale obrotow
+MIN_BIN = 12                # probek w przedziale obrotow
+SAME_ENGINE = 200           # rozne odciecie = gra zmienila silnik (BoP, aktualizacja): liczy sie nowsze nagranie
 MIN_SAMPLES = 400
 
 GT3, HYPER = ("GT3", "LMGT3"), ("Hyper", "HYPER")
@@ -73,7 +74,18 @@ PUBLISHED = {                       # (zwykle przelozenia, przelozenia Le Mans)
     "lexus-rcf-gt3": (6950, 7150), "mercedes-amg-gt3": (7000, 7100), "lamborghini-huracan-gt3": (8200, 8100),
     "corvette-z06-gt3": (7600, 7700),
 }
-MEASURED: dict = {}
+MEASURED = {                        # grudzien 2026, measure() na nagraniach autora
+    "bmw-m-hybrid-v8": {"gears": {5: 7990, 6: 7990}, "recordings": 3},
+    "cadillac-v-series-r": {"gears": {5: 8670, 6: 8670}, "recordings": 1},
+    "genesis-gmr-001": {"gears": {6: 8150}, "recordings": 3},
+    "ginetta-g61": {"gears": {4: 6840, 5: 6840}, "recordings": 3},
+    "lamborghini-sc63": {"gears": {5: 7660, 6: 7660}, "recordings": 1},
+    "oreca-07-elms": {"gears": {5: 8650}, "recordings": 3},
+    "oreca-07-wec": {"gears": {3: 7930, 4: 7930}, "recordings": 2},
+    "peugeot-9x8": {"gears": {5: 8190, 6: 8190}, "recordings": 3},
+    "porsche-963": {"gears": {5: 8060, 6: 8040}, "recordings": 1},
+    "toyota-gr010": {"gears": {4: 8160, 5: 8130, 6: 8100}, "recordings": 5},
+}
 
 
 def identify(cls: str, vehicle: str, model: str = "", max_rpm: float = 0.0) -> str | None:
@@ -98,14 +110,14 @@ def load_own(path: Path | None = None) -> dict:
 
 def points(car: str | None, track: str, max_rpm: float, own: dict | None = None) -> dict | None:
     """{"gears": {bieg: obr/min}, "any": dla pozostalych biegow, "source"} albo None."""
-    for table, source in ((own or {}, "own"), (MEASURED if car not in PUBLISHED else {}, "measured")):
-        e = table.get(car) if car else None
-        if e:
-            gears = {int(k): v for k, v in e["gears"].items()}
-            return {"gears": gears, "any": max(gears.values()), "source": source}
     if car in PUBLISHED:
         rpm = PUBLISHED[car][any(w in (track or "").lower() for w in LE_MANS)]
         return {"gears": {}, "any": rpm, "source": "published"}
+    for table, source in ((own or {}, "own"), (MEASURED, "measured")):
+        e = table.get(car) if car else None
+        if e:
+            gears = {int(k): v for k, v in e["gears"].items()}
+            return {"gears": gears, "any": int(statistics.median(gears.values())), "source": source}
     if max_rpm > 1000:
         return {"gears": {}, "any": round(max_rpm * 0.985, -1), "source": "limiter"}
     return None
@@ -120,7 +132,7 @@ def samples(path: Path):
         if len(seg) > 20:
             t = [s[0] for s in seg]
             n, i, j = len(seg), 0, 0
-            nxt = t[0] + 0.35                       # poczatek: gaz i sprzeglo jeszcze sie ustalaja
+            nxt = t[0] + 0.25                       # poczatek: gaz i sprzeglo jeszcze sie ustalaja
             for m in range(n):
                 if t[m] < nxt:
                     continue
@@ -181,9 +193,14 @@ def _solve(A, b):
     return x
 
 
+def _top(rpms):
+    rpms = sorted(rpms)
+    return rpms[int(len(rpms) * 0.995)]
+
+
 def fit(recordings: list[list[tuple]]) -> dict | None:
-    """Probki z nagran jednego auta -> obroty zmiany dla kazdego biegu."""
-    data, steps, tops = [], {}, []
+    """Probki z nagran jednego auta (od najnowszego) -> obroty zmiany dla kazdego biegu."""
+    data, steps, newest = [], {}, None
     for rec in recordings:
         by = {}
         for g, rpm, v, _a in rec:
@@ -192,6 +209,10 @@ def fit(recordings: list[list[tuple]]) -> dict | None:
         good = [(rpm, v, a, ratio[int(g)]) for g, rpm, v, a in rec
                 if int(g) in ratio and abs(rpm / v / ratio[int(g)] - 1) < 0.02]
         if len(good) < 60:
+            continue
+        top = _top([rpm for rpm, *_ in good])
+        newest = newest or top
+        if abs(top - newest) > SAME_ENGINE:
             continue
         for g in ratio:
             if g + 1 in ratio:
@@ -252,20 +273,23 @@ def fit(recordings: list[list[tuple]]) -> dict | None:
         i = min(int(x), n - 2)
         return T[i] + (T[i + 1] - T[i]) * (x - i)
 
-    ranked = sorted(rpm for rec in data for rpm, *_ in rec)
-    top = ranked[int(len(ranked) * 0.998)]
+    top = _top([rpm for rec in data for rpm, *_ in rec])
+    end = min(top, hi * BIN + BIN // 2)             # dalej krzywej juz nie znamy
     gears, limited = {}, []
     for g, st in sorted(steps.items()):
         step = statistics.median(s for s, _ in st)
-        cross = None
-        for rpm in range(int(lo * BIN / step) + BIN, int(top), 10):
-            if pull(rpm) <= pull(rpm * step) * step:
-                cross = rpm
-                break
-        if cross is None or cross > top - MARGIN:
+        start = math.ceil((lo * BIN + BIN // 2) / step)     # po zmianie obroty tez musza byc na krzywej
+        cross = next((rpm for rpm in range(start, int(end), 10) if pull(rpm) <= pull(rpm * step) * step), None)
+        if cross is not None and cross <= start:
+            continue                                # przeciecie lezy nizej, niz siegaja nagrania
+        if cross is None:
+            if start > end - 2 * BIN or end < top - BIN:
+                continue
             limited.append(g)
             cross = top - MARGIN
-        gears[g] = int(round(cross, -1))
+        gears[g] = int(round(min(cross, top - MARGIN), -1))
+    if not gears:
+        return None
     return {"gears": gears, "top": int(round(top, -1)), "limiter": limited, "samples": total,
             "recordings": len(data), "curve": {str((lo + i) * BIN + BIN // 2): round(t, 4) for i, t in enumerate(T)}}
 

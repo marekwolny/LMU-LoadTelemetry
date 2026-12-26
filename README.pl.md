@@ -127,8 +127,19 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     kiedy otwiera się okno, kiedy zjechać, ile dolać, ile oszczędzać na okrążenie, żeby ominąć postój,
     i które miejsce w klasie zajmiesz po postoju. Głos: Windows (System.Speech); polski, jeśli
     zainstalowany (Ustawienia → Czas i język → Mowa → Dodaj głosy → Polski), inaczej angielski.
-    „Panel VR” = czarne okno z dużymi wartościami do podpięcia w goglach przez OpenKneeboard
-    (karta „Window capture” → okno „LMU Panel VR”),
+    „Panele VR” → „Panel strategii” = czarne okno z dużymi wartościami z tych samych zdarzeń, okno „LMU VR Panel”,
+  - **Panele VR: telemetria na żywo w goglach** (`vr_panel.py`, bez nagrywania i bez drugiej aplikacji).
+    Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
+    hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie), *LMU VR Delta* (do wybranego
+    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. W OpenKneeboard dodaj dla każdego
+    kartę „Window capture” z dopasowaniem dokładnie po tytule okna; okien nie minimalizuj. „Pokaż na
+    przykładowych danych” pomaga je ustawić.
+    **Diody** używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne auta są policzone
+    z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z moich nagrań” liczy
+    auta, którymi jeździsz.
+    **Najszybsze okrążenia**: historia dla toru i klasy oraz okrążenie do delty. Wczytasz swoje okrążenie,
+    okrążenie dowolnego kierowcy z nagrania, plik `.tplap` albo okrążenia z TinyPedal; Twoje szybsze samo
+    zastąpi wczytane,
   - **Porównanie linii w zakręcie** — po przybliżeniu mapa w ciemnym stylu: Twoja linia
     kolorowana hamulec / toczenie / pełny gaz, rywal biała przerywana, znaczniki ▲ hamowanie,
     ● szczyt (min. prędkość), ● pełny gaz z opisem różnic, auta przy kursorze,
@@ -397,6 +408,9 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + ekrany grupy „Laps” |
 | `lmu_i18n.py`, `lmu_i18n_pl.py` | polski interfejs: tłumaczenie przy wyświetlaniu i słownik |
 | `lmu_strategy.py`, `lmu_strategy_ui.py` | plan wyścigu, postoje, oszczędzanie paliwa, strategia na żywo + ekrany grupy „Wyścig” |
+| `vr_panel.py`, `lmu_live.py` | panele VR na żywo (osobny proces) i liczby, które pokazują |
+| `lmu_vr_ui.py`, `lmu_refs.py` | okno „Panele VR”; najszybsze okrążenia, historia i okrążenie do delty (`best_laps/`) |
+| `lmu_shift.py` | najlepsze obroty zmiany biegu dla auta: opublikowane, policzone z nagrań albo oszacowane |
 | `lmu_gameapi.py` | pytania do działającej gry (tylko odczyt): czas postoju, pogoda, zapas opon |
 | `lmu_nav.py` | pięć grup i ich ekrany |
 | `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |

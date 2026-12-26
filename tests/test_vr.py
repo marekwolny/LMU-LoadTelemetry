@@ -1,0 +1,210 @@
+"""Live VR panels, fastest laps and upshift rpm on synthetic data (no game needed)."""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import lmu_live          # noqa: E402
+import lmu_refs          # noqa: E402
+import lmu_shift         # noqa: E402
+import lmu_shm as L      # noqa: E402
+
+TRACK, CLS, LENGTH = "Test Ring", "LMP2_ELMS", 4000.0
+
+
+def lap(time, driver="Me", full=True):
+    d = {"time": time, "driver": driver, "date": "2026-12-26 10:00", "source": "live"}
+    if full:
+        d["delta"] = [[m, time * m / LENGTH] for m in range(0, int(LENGTH) + 1, 5)]
+        d["telemetry"] = [[m, 1.0, 0.0, 50.0, 0.0, 4] for m in range(0, int(LENGTH), 5)]
+    return d
+
+
+class Store(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def test_loaded_lap_stays_until_mine_is_faster(self):
+        lmu_refs.add_own(TRACK, CLS, lap(81.0), self.dir)
+        lmu_refs.set_ref(TRACK, CLS, lap(80.0, "Rival"), self.dir)
+        d = lmu_refs.add_own(TRACK, CLS, lap(80.5), self.dir)
+        self.assertEqual(lmu_refs.reference(d)["driver"], "Rival")
+        d = lmu_refs.add_own(TRACK, CLS, lap(79.9), self.dir)
+        self.assertEqual((d["ref"], lmu_refs.reference(d)["time"]), (None, 79.9))
+        self.assertEqual([x["time"] for x in d["own"]], [79.9, 80.5, 81.0])
+
+    def test_lap_without_trace_goes_to_history_only(self):
+        d = lmu_refs.add_history(TRACK, CLS, lap(70.0), self.dir)
+        self.assertEqual((d["own"], [h["time"] for h in d["history"]]), ([], [70.0]))
+        self.assertNotIn("delta", d["history"][0])
+
+    def test_file_goes_out_and_back(self):
+        lmu_refs.write_tplap(self.dir / "a.tplap", TRACK, CLS, lap(80.0))
+        track, cls, back = lmu_refs.read_tplap(self.dir / "a.tplap")
+        self.assertEqual((track, cls, back["time"], len(back["delta"])), (TRACK, CLS, 80.0, 801))
+
+    def test_bad_files_are_refused(self):
+        good = {"format": "tinypedal-best-lap", "lap_time": 80, "track_name": TRACK, "class_name": CLS,
+                "delta_best": lap(80.0)["delta"]}
+        for change in ({"format": "x"}, {"lap_time": 0}, {"delta_best": [[5, 1], [0, 2]] * 10}, {"delta_best": None},
+                       {"track_name": ""}, {"lap_time": "nan"}):
+            (self.dir / "b.tplap").write_text(json.dumps({**good, **change}), encoding="utf-8")
+            with self.assertRaises(ValueError, msg=str(change)):
+                lmu_refs.read_tplap(self.dir / "b.tplap")
+
+    def test_tinypedal_folder(self):
+        (self.dir / "deltabest").mkdir()
+        rows = "\n".join(f"{m},{t}" for m, t in lap(80.0)["delta"])
+        (self.dir / "deltabest" / f"{TRACK} - {CLS}.csv").write_text(rows, encoding="utf-8")
+        self.assertEqual(lmu_refs.from_tinypedal(self.dir, "Me", self.dir / "out"), 1)
+        self.assertEqual(lmu_refs.load(lmu_refs.file_for(TRACK, CLS, self.dir / "out"))["own"][0]["time"], 80.0)
+
+    def test_names_cannot_leave_the_folder(self):
+        self.assertEqual(lmu_refs.file_for("../../x", "y", self.dir).parent, self.dir)
+
+
+def drive(live, laps, invalid=(), hz=20):
+    """Constant speed laps; the position comes 5 times a second, as in the game."""
+    sm = L.SharedMemoryObjectOut()
+    si, tl = sm.scoring.scoringInfo, sm.telemetry
+    t, s = tl.telemInfo[0], sm.scoring.vehScoringInfo[0]
+    si.mNumVehicles = tl.activeVehicles = 1
+    tl.playerHasVehicle = True
+    si.mTrackName, si.mLapDist, s.mVehicleClass, s.mDriverName = TRACK.encode(), LENGTH, CLS.encode(), b"Me"
+    t.mMaxGears, t.mGear, t.mEngineMaxRPM, t.mEngineRPM = 6, 5, 8750, 8000
+    t.mUnfilteredThrottle = 1.0
+    et, start, tick, out = 0.0, 0.0, 0, []
+    for n, time in enumerate(laps):
+        t.mLapNumber, t.mLapStartET, t.mLapInvalidated = n, start, False
+        v = LENGTH / time
+        t.mLocalVel.z = -v
+        while et < start + time - 1e-9:
+            t.mElapsedTime = et
+            t.mLapInvalidated = n in invalid and et - start > 5
+            if tick % (hz // 5) == 0:
+                si.mCurrentET, s.mLapDist = et, (et - start) * v
+                s.mLastLapTime = -1.0 if n - 1 in invalid else laps[n - 1] if n else 0.0
+            o = live.feed(sm, et)
+            if live.saver:
+                live.saver.join()               # okrazenie trwa tu milisekundy
+            if o:
+                out.append(o)
+            tick += 1
+            et = tick / hz
+        start += time
+    return out
+
+
+class Live(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def saved(self):
+        return lmu_refs.load(lmu_refs.file_for(TRACK, CLS, self.dir))
+
+    def test_delta_to_the_loaded_lap(self):
+        lmu_refs.set_ref(TRACK, CLS, lap(40.0, "Rival"), self.dir)
+        out = drive(lmu_live.Live(self.dir, {}), [41.0, 41.0, 41.0])
+        self.assertIsNone(out[100]["delta"])                    # pierwsze okrazenie nie jest pelne
+        half = next(o for o in out if o["lap"] == 1 and o["time"] > 20.5)
+        self.assertAlmostEqual(half["delta"], 0.5, delta=0.06)
+        line = next(o for o in out if o["lap"] == 2)
+        self.assertTrue(line["frozen"])
+        self.assertAlmostEqual(line["delta"], 1.0, delta=0.01)
+        steps = [abs(b["delta"] - a["delta"]) for a, b in zip(out, out[1:])
+                 if a["delta"] is not None and b["delta"] is not None and a["frozen"] == b["frozen"]]
+        self.assertLess(max(steps), 0.1)
+
+    def test_my_laps_are_saved_and_a_faster_one_is_chased(self):
+        lmu_refs.set_ref(TRACK, CLS, lap(40.0, "Rival"), self.dir)
+        out = drive(lmu_live.Live(self.dir, {}), [45.0, 42.0, 39.0, 41.0, 41.0])
+        d = self.saved()
+        self.assertEqual([x["time"] for x in d["own"]], [39.0, 41.0, 42.0])
+        self.assertIsNone(d["ref"])
+        self.assertEqual(out[-1]["ref"], {"time": 39.0, "driver": "Me", "own": True})
+
+    def test_invalid_lap_is_history_only(self):
+        drive(lmu_live.Live(self.dir, {}), [45.0, 38.0, 42.0, 42.0], invalid=(1,))
+        d = self.saved()
+        self.assertEqual([x["time"] for x in d["own"]], [42.0])
+        self.assertEqual([(h["time"], h["valid"]) for h in d["history"]], [(42.0, True), (38.0, False)])
+
+    def test_nothing_without_a_car(self):
+        self.assertIsNone(lmu_live.Live(self.dir, {}).feed(L.SharedMemoryObjectOut()))
+
+
+class Shift(unittest.TestCase):
+    def test_every_source(self):
+        p = lmu_shift.points("ferrari-296-gt3", "Monza", 8000)
+        self.assertEqual((p["any"], p["source"]), (7300, "published"))
+        self.assertEqual(lmu_shift.points("lexus-rcf-gt3", "Circuit de la Sarthe", 7500)["any"], 7150)
+        own = {"toyota-gr010": {"gears": {"4": 8000}}}
+        self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500, own)["source"], "own")
+        self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500)["source"], "measured")
+        self.assertEqual(lmu_shift.points(None, "", 8000), {"gears": {}, "any": 7880, "source": "limiter"})
+        self.assertIsNone(lmu_shift.points(None, "", 0))
+
+    def test_measured_from_a_recording(self):
+        """A car with a known engine: the upshift must be where the next gear pulls harder."""
+        ratio = {3: 130.0, 4: 105.0, 5: 88.0}                               # obroty na m/s
+        pull = lambda rpm: 1.0 - ((rpm - 6000) / 3500) ** 2                 # szczyt przy 6000
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "a.chassis.csv.gz"
+            with gzip.open(p, "wt", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(("car_et", "speed", "rpm", "gear", "throttle", "brake", "ax", "tc_active"))
+                t = 0.0
+                for _ in range(12):
+                    for g, r in ratio.items():
+                        v = 4300 / r
+                        while v * r < 8000:
+                            w.writerow((round(t, 3), v, v * r, g, 1, 0, 0, 0))
+                            v += (r * pull(v * r) * 0.09 - 0.0003 * v * v - lmu_shift.ROLL) * 0.02
+                            t += 0.02
+                        t += 1.0
+            got = lmu_shift.fit([lmu_shift.samples(p)])
+        for g in (3, 4):
+            step = ratio[g + 1] / ratio[g]
+            best = next(rpm for rpm in range(5000, 8000, 10) if pull(rpm) <= pull(rpm * step) * step)
+            self.assertAlmostEqual(got["gears"][g], best, delta=80)
+
+
+class Panels(unittest.TestCase):
+    def test_sample_panels_open_and_close_with_the_app(self):
+        try:
+            import tkinter
+            tkinter.Tk().destroy()
+        except Exception:
+            self.skipTest("no display")
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("vr_panel.py", *[p.name for p in ROOT.glob("lmu_*.py")]):
+                Path(d, f).write_bytes((ROOT / f).read_bytes())
+            p = subprocess.Popen([sys.executable, "-u", str(Path(d, "vr_panel.py")), "--demo", "--parent"], cwd=d,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.addCleanup(p.kill)
+            self.assertIn("panels open", p.stdout.readline())
+            try:
+                p.wait(2)                       # rysuje; blad w rysowaniu wypisuje Traceback
+            except subprocess.TimeoutExpired:
+                pass
+            rest, _ = p.communicate(timeout=15)
+            self.assertEqual((p.returncode, rest), (0, ""))
+            self.assertTrue(Path(d, "vr_windows.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

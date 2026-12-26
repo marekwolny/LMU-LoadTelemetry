@@ -113,6 +113,12 @@ p = run("to_motec.py", rec, "--out", data / "motec")
 assert p.returncode == 0 and "[OK]" in p.stdout, "MoTeC"
 p = run("record.py", "--probe-seconds", "1")
 assert "LMU" in p.stdout, "recorder output"
+# panele VR: okna sie otwieraja, a zamykaja same, gdy zniknie aplikacja (koniec wejscia)
+vr = subprocess.Popen([EXE, "-u", "vr_panel.py", "--demo", "--parent"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+for title in ("LMU VR Dash", "LMU VR Delta", "LMU VR Tyres", "LMU VR Car"):
+    wait(title, lambda: user32.FindWindowW("TkTopLevel", title), 20)
+vr.stdin.close()
+assert vr.wait(15) == 0, "VR panels"
 p = run("lmu_gamerec.py")
 assert "duckdb: ok" in p.stdout, "duckdb"
 
