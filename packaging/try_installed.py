@@ -1,6 +1,7 @@
 """Proba zainstalowanej aplikacji na Windows (CI): instalacja, praca w tle, automatyczna aktualizacja.
 
-Oczekuje w dist/ instalatora biezacej wersji, a w dist/newer/ instalatora "99.0.0" z dodatkowym plikiem.
+Oczekuje w dist/ instalatora biezacej wersji, w dist/newer/ instalatora "99.0.0" z dodatkowym plikiem,
+a w dist/published/ instalatora z ostatniego wydania.
 UWAGA: instaluje i odinstalowuje aplikacje na tym komputerze.
 """
 
@@ -94,8 +95,13 @@ before = {p.name: p.read_bytes() for p in (data / "records").iterdir()}
 rec = next((data / "records").glob("*.csv.gz"))
 
 setup = ROOT / "dist" / f"LMU-LoadTelemetry-Setup-{VERSION}.exe"
+built = (ROOT / "dist" / NAME / f"{NAME}.exe").read_bytes()
+# najpierw opublikowane wydanie, na nie ta wersja: tak instaluje ja uzytkownik, takze przy tym samym numerze
+for old in (ROOT / "dist" / "published").glob("LMU-LoadTelemetry-Setup-*.exe"):
+    subprocess.run([old, *SILENT], check=True, timeout=180)
+    wait(f"published {old.name} installed", lambda: EXE.exists() and EXE.read_bytes() != built, 5)
 subprocess.run([setup, *SILENT], check=True, timeout=180)
-wait("installed", lambda: installed_version() == VERSION and EXE.exists() and not NEW_FILE.exists(), 5)
+wait("installed", lambda: installed_version() == VERSION and EXE.read_bytes() == built and not NEW_FILE.exists(), 5)
 for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "python/LICENSE.txt"):
     assert (EXE.parent / "_internal" / "licenses" / name).exists(), name
 

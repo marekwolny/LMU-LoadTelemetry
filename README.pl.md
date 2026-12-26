@@ -58,9 +58,9 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Okno otwiera się od nowa w tym samym miejscu, a wybór jest zapamiętany. Raport HTML i brief AI zostają
   po angielsku.
 - **Podgląd (prawa strona)**:
-  Ekrany są w czterech grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
-  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo) i **Okrążenia** (Stint i opony, Równość
-  zakrętów, Technika jazdy). Każda grupa otwiera ostatnio używany ekran:
+  Ekrany są w pięciu grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
+  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo), **Okrążenia** (Stint i opony, Równość
+  zakrętów, Technika jazdy) i **Wyścig** (Plan wyścigu, Postoje, Oszczędzanie paliwa). Każda grupa otwiera ostatnio używany ekran:
   - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
   - **Wykresy i mapa** — **delta czasu** (Porównaj X vs Y: gdzie zyskujesz/tracisz),
     stały pasek u góry z czasem obu kierowców w punkcie kursora (klik na wykresie = przypnij
@@ -108,10 +108,24 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     pokazuje też, ile L/okr. zakłada gra i o ile się myli. „Zapisz setup z tym paliwem” tworzy
     kopię wybranego setupu z ustawionym paliwem (LMP2/LMP3: `FuelSetting`, litry = indeks + 5;
     Hypercar/GT3: `VirtualEnergySetting` w %) w `Settings/<tor>` — w grze: Garaż → Setup → Load,
+  - Grupa **Wyścig** — na wyścigi z tankowaniem:
+    *Plan wyścigu*: liczba postojów, okrążenie i okno każdego z nich, ile dolać, kiedy zmienić opony i kto
+    jedzie. Porównuje strategie po łącznym czasie wyścigu (ze zmianą opon i bez, a także o jeden postój mniej
+    przy oszczędzaniu paliwa). Tempo, zużycie, strata na alei, tempo tankowania i czas zmiany opon pochodzą
+    z Twoich nagrań (szare). Czego jeszcze nie zmierzono, jest założeniem (pomarańczowe), dopóki nie nagrasz
+    postoju albo nie wpiszesz własnej liczby. Kierowca może mieć własne tempo i zużycie: `Anna, Jan 1:46.5 5.1`.
+    *Postoje*: każdy Twój postój na tym torze tym autem z podziałem na stanie, tankowanie, opony i stratę na
+    alei oraz postoje wszystkich aut w sesji.
+    *Oszczędzanie paliwa*: w których zakrętach oszczędzasz najwięcej paliwa najmniejszym kosztem czasu,
+    z porównania Twoich oszczędnych i paliwożernych okrążeń.
+    „czytaj czas postoju i pogodę z gry” (domyślnie wyłączone) pyta działającą na tym komputerze grę
+    (`127.0.0.1:6397`) o czas postoju, prognozę deszczu i zapas opon. Tylko odczyt. Ten interfejs jest
+    nieoficjalny i może się zmienić po aktualizacji gry,
   - **VR: inżynier głosowy + Panel VR** — podczas nagrywania rejestrator wysyła po każdym
     Twoim okrążeniu zdarzenie `[LAP]`. Przełącznik „inżynier głosowy” czyta: czas okrążenia,
-    różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu na czas — ile
-    brakuje do mety i ile oszczędzać na okrążenie. Głos: Windows (System.Speech); polski, jeśli
+    różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu — ile zostało postojów,
+    kiedy otwiera się okno, kiedy zjechać, ile dolać, ile oszczędzać na okrążenie, żeby ominąć postój,
+    i które miejsce w klasie zajmiesz po postoju. Głos: Windows (System.Speech); polski, jeśli
     zainstalowany (Ustawienia → Czas i język → Mowa → Dodaj głosy → Polski), inaczej angielski.
     „Panel VR” = czarne okno z dużymi wartościami do podpięcia w goglach przez OpenKneeboard
     (karta „Window capture” → okno „LMU Panel VR”),
@@ -224,6 +238,7 @@ na torze to robią.
 - **Na żywo w online**: 9–40 aut; rywale `ctrl=2` mają realne, zmienne
   `gaz/hamulec` (potwierdzone probe'em i nagraniami quali/wyścigu na Paul Ricard).
 - Demo bez gry: `make_demo.py` + `analyze.py` (dane syntetyczne, oznaczone w raporcie).
+  `make_demo.py --race --laps 28` dodaje wyścig z postojami.
 - Aplikacja offline (`lmu_app.py`) i analiza po torze (`track_analysis.py`) działają.
 
 **Do potwierdzenia**
@@ -381,7 +396,9 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
 | `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + ekrany grupy „Laps” |
 | `lmu_i18n.py`, `lmu_i18n_pl.py` | polski interfejs: tłumaczenie przy wyświetlaniu i słownik |
-| `lmu_nav.py` | cztery grupy i ich ekrany |
+| `lmu_strategy.py`, `lmu_strategy_ui.py` | plan wyścigu, postoje, oszczędzanie paliwa, strategia na żywo + ekrany grupy „Wyścig” |
+| `lmu_gameapi.py` | pytania do działającej gry (tylko odczyt): czas postoju, pogoda, zapas opon |
+| `lmu_nav.py` | pięć grup i ich ekrany |
 | `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
 | `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
 | `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |

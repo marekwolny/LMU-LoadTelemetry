@@ -279,11 +279,45 @@ class WeatherWriter:
 class LapWatch:
     """Zdarzenie [LAP] {json} po kazdym okrazeniu Twojego auta - dla inzyniera glosowego / panelu VR."""
 
+    WAIT = 1.0      # s za linia: czas okrazenia i miejsce przychodza ze scoringiem (~5 razy/s), po telemetrii
+
     def __init__(self):
         self.lap = None
         self.start = None          # (paliwo, energia) na starcie okrazenia
         self.from_pit = False
         self.pitted = False
+        self.pending = None        # (zdarzenie, chwila przeciecia linii)
+        self.cars = {}             # auto -> {"starts": {okrazenie: chwila startu}, "pit", "stops", "since"}
+
+    def _follow(self, vs) -> None:
+        """Rywale: kiedy zaczynali okrazenia i ile razy byli w alei."""
+        for v in vs:
+            c = self.cars.get(v["id"])
+            if c is None:
+                c = self.cars[v["id"]] = {"starts": {}, "pit": v["in_pits"], "stops": 0, "since": v["lap"]}
+            if v["lap"] not in c["starts"]:
+                c["starts"][v["lap"]] = v["lap_start_et"]
+                for old in sorted(c["starts"])[:-4]:
+                    del c["starts"][old]
+            if v["in_pits"] and not c["pit"]:
+                c["stops"], c["since"] = c["stops"] + 1, v["lap"]
+            c["pit"] = v["in_pits"]
+
+    def rivals(self, me: dict, vs) -> list[dict]:
+        """Auta tej samej klasy: gap [s] na ostatniej wspolnej linii mety, dodatni = za Toba."""
+        mine = self.cars[me["id"]]["starts"]
+        out = []
+        for v in vs:
+            if v["id"] == me["id"] or v["class"] != me["class"]:
+                continue
+            c = self.cars[v["id"]]
+            both = [n for n in mine if n in c["starts"]]
+            if not both or abs(v["lap"] - me["lap"]) > 1:
+                continue
+            n = max(both)
+            out.append({"n": v["driver"], "gap": round(c["starts"][n] - mine[n], 2), "stops": c["stops"],
+                        "stint": v["lap"] - c["since"], "pit": v["in_pits"]})
+        return sorted(out, key=lambda r: r["gap"])
 
     def poll(self, sm, vs) -> None:
         tel = sm.telemetry
@@ -294,6 +328,15 @@ class LapWatch:
             pv = next((v for v in vs if v["is_player"]), None)
         if pv is None:
             return
+        self._follow(vs)
+        sc = sm.scoring.scoringInfo
+        now = float(sc.mCurrentET)
+        if self.pending and now - self.pending[1] >= self.WAIT:
+            ev, self.pending = self.pending[0], None
+            ev.update(time=pv["last_lap"], best=pv["best_lap"], place=pv["place"], done=pv["laps_done"])
+            if ev["session"] == "race":
+                ev["rivals"] = self.rivals(pv, vs)
+            print("[LAP] " + json.dumps(ev, ensure_ascii=False), flush=True)
         fuel, ve = pv["fuel"], pv["virtual_energy"]
         if pv["in_pits"]:
             self.pitted = True
@@ -304,19 +347,18 @@ class LapWatch:
             if fuel > (self.start[0] or 0) + 0.5:          # tankowanie
                 self.start, self.from_pit = (fuel, ve), True
             return
-        sc = sm.scoring.scoringInfo
         f0, e0 = self.start
         ev = {
-            "lap": self.lap, "time": pv["last_lap"], "best": pv["best_lap"],
+            "lap": self.lap,
             "fuel": fuel, "fuel_used": (f0 - fuel) if f0 is not None else None,
             "ve": ve, "ve_used": (e0 - ve) if e0 is not None else None,
-            "out_lap": self.from_pit, "in_lap": self.pitted and not self.from_pit,
-            "invalid": pv["lap_invalid"], "place": pv["place"], "driver": pv["driver"],
+            "out_lap": self.from_pit, "in_lap": self.pitted and not self.from_pit, "in_pits": pv["in_pits"],
+            "invalid": pv["lap_invalid"], "driver": pv["driver"],
             "session": SESSION_NAMES.get(int(sc.mSession), str(int(sc.mSession))),
-            "et": float(sc.mCurrentET), "end_et": float(sc.mEndET), "max_laps": int(sc.mMaxLaps),
-            "track_len": float(sc.mLapDist),
+            "et": now, "end_et": float(sc.mEndET), "max_laps": int(sc.mMaxLaps),
+            "track": txt(sc.mTrackName), "track_len": float(sc.mLapDist), "tank": player_tank(sm),
         }
-        print("[LAP] " + json.dumps(ev, ensure_ascii=False), flush=True)
+        self.pending = (ev, now)
         self.lap, self.start = pv["lap"], (fuel, ve)
         self.from_pit, self.pitted = pv["in_pits"], pv["in_pits"]
 
@@ -377,7 +419,17 @@ def build_meta(sm, wall: float) -> dict:
         "player": txt(sc.mPlayerName),
         "server": txt(sc.mServerName),
         "vehicles": veh,
+        "fuel_capacity": player_tank(sm),
     }
+
+
+def player_tank(sm) -> float | None:
+    """Pojemnosc baku Twojego auta [L]."""
+    tel = sm.telemetry
+    if not tel.playerHasVehicle or tel.playerVehicleIdx >= min(tel.activeVehicles, L.MAX_VEHICLES):
+        return None
+    tank = float(tel.telemInfo[tel.playerVehicleIdx].mFuelCapacity)
+    return round(tank, 2) if 1 < tank < 1000 else None
 
 
 def row_from_vehicle(v: dict, sm, wall: float) -> dict:
@@ -479,6 +531,7 @@ def vehicles_full(sm, seen=None):
             "track_edge": float(s.mTrackEdge) if s else None,
             "best_lap": float(s.mBestLapTime) if s else None,
             "last_lap": float(s.mLastLapTime) if s else None,
+            "laps_done": int(s.mTotalLaps) if s else None,
             "throttle": float(t.mUnfilteredThrottle),
             "brake": float(t.mUnfilteredBrake),
             "steering": float(t.mUnfilteredSteering),

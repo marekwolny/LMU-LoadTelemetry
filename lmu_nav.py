@@ -1,4 +1,4 @@
-"""Nawigacja podgladu: 4 grupy, a obok ekrany wybranej grupy (zamiast 10 zakladek w rzedzie).
+"""Nawigacja podgladu: 5 grup, a obok ekrany wybranej grupy (zamiast 10 zakladek w rzedzie).
 
 Strony nadal trzyma ttk.Notebook (jego wlasny pasek zakladek jest ukryty), wiec numery stron
 i vnb.select(i) w reszcie programu dzialaja bez zmian.
@@ -14,7 +14,8 @@ import lmu_theme
 GROUPS = (("Results", ("Results", "Classes & cars")),
           ("Driving", ("Charts & map", "Braking zones", "Training plan", "AI brief")),
           ("Car", ("Setup", "Handling", "Fuel")),
-          ("Laps", ("Laps & tyres",)))
+          ("Laps", ("Laps & tyres",)),
+          ("Race", ("Race plan", "Pit stops", "Fuel saving")))
 RENAMED = {"Results": "Ranking"}        # w grupie "Results" ekran nazywa sie inaczej niz grupa
 
 
@@ -25,6 +26,7 @@ class NavBar(ttk.Frame):
         pages = {nb.tab(t, "text").strip(): t for t in nb.tabs()}
         self.groups = {g: [(RENAMED.get(n, n), pages.pop(n)) for n in names if n in pages] for g, names in GROUPS}
         self.groups["Driving"] += pages.items()         # strona dodana gdzie indziej nie moze zniknac
+        self.groups = {g: items for g, items in self.groups.items() if items}
         self.last = {g: items[0][1] for g, items in self.groups.items()}
         self.group, self.page = tk.StringVar(self), tk.StringVar(self)
         for g in self.groups:
