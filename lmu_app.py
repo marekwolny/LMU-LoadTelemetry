@@ -53,6 +53,7 @@ import progress_ui
 import track_analysis
 import lmu_theme
 import lmu_update_ui
+import lmu_version
 import lmu_vr_ui
 import lmu_work
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, Legend, MapView
@@ -214,6 +215,7 @@ class LmuApp:
         self._style()
         self._build()
         self._bind_keys()
+        self.log(f"version {lmu_version.FULL}  ·  {lmu_paths.CODE}")
         self.refresh_library(select=self.settings.get("selected"))
         self._reopen(self.settings.get("reopen"))
         self.updates = lmu_update_ui.Updates(self, self.header, self.foot)
@@ -280,6 +282,10 @@ class LmuApp:
     def _style(self):
         lmu_theme.apply(self.root, FONT)
 
+    def show_version(self):
+        messagebox.showinfo("Version", f"Version: {lmu_version.VERSION}\nBuild: {lmu_version.BUILD}\n\n"
+                                       f"Program folder:\n{lmu_paths.CODE}\n\nRecordings:\n{RECORDS}")
+
     def _card(self, parent, padding=12):
         return ttk.Frame(parent, style="Card.TFrame", padding=padding)
 
@@ -293,6 +299,8 @@ class LmuApp:
         logo.pack(side="left", padx=(16, 8), pady=(10, 4))
         tk.Label(header, text="LMU TELEMETRY", background=C_BG, foreground=C_TEXT,
                  font=(lmu_theme.HEAD, 17, "bold")).pack(side="left", pady=(10, 4))
+        ttk.Button(header, text=f"v{lmu_version.FULL}", style="Link.TButton", command=self.show_version).pack(
+            side="left", padx=(8, 0), pady=(12, 4))
         self.main_page = tk.IntVar(value=0)         # Sessions | Stats: strony main_nb
         for i, text in enumerate(("Sessions", "Stats")):
             ttk.Radiobutton(header, text=text, value=i, variable=self.main_page, style="Group.TRadiobutton",
