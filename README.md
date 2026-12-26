@@ -553,3 +553,8 @@ app, copy `records_demo/*` into `records/` and click **Analyze**.
 
 LMU LoadTelemetry is a free hobby project. If it saves you time or tenths of a second, you
 can support it on **[Buy Me a Coffee](https://buymeacoffee.com/soa1marekd)**. Thank you!
+
+## License
+
+[MIT](LICENSE). Code and components from other projects are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

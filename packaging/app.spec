@@ -26,6 +26,8 @@ a = Analysis(
     pathex=[str(ROOT)],
     hiddenimports=[*modules, "duckdb"],
     datas=[(str(ROOT / "report_template.html"), "."), (str(ROOT / "packaging" / "app.ico"), "."),
+           (str(ROOT / "LICENSE"), "licenses"), (str(ROOT / "THIRD_PARTY_NOTICES.md"), "licenses"),
+           (str(Path(sys.base_prefix) / "LICENSE.txt"), "licenses/python"),
            *copy_metadata("duckdb")],
 )
 exe = EXE(PYZ(a.pure), a.scripts, exclude_binaries=True, name=NAME, console=False, upx=False,
