@@ -27,7 +27,7 @@ PAGES = ("Race plan", "Pit stops", "Fuel saving")
 FIELDS = {"pace": ("Lap time [s]", 2), "fuel": ("Fuel per lap [L]", 2), "ve": ("Energy per lap [%]", 2),
           "tank": ("Tank [L]", 1), "lane": ("Lost in the pit lane [s]", 1), "rate": ("Refuelling [L/s]", 2),
           "tyres": ("Tyre change [s]", 1), "wear": ("Tyre wear costs [s/lap]", 3), "life": ("Tyres last [laps]", 0)}
-VAR_COLS = {"kind": ("Strategy", 172), "stops": ("Stops", 50), "gap": ("Slower by", 86), "sets": ("Tyres", 48),
+VAR_COLS = {"kind": ("Strategy", 196), "stops": ("Stops", 50), "gap": ("Slower by", 86), "sets": ("Tyres", 48),
             "time": ("Race time", 76), "pit": ("Time in pits", 90)}
 STOP_COLS = {"stint": ("Stint", 44), "driver": ("Driver", 80), "laps": ("Laps", 82), "at": ("Pit on lap", 70),
              "win": ("Window", 66), "fuel": ("Fuel [L]", 60), "ve": ("Energy [%]", 76),
@@ -36,7 +36,7 @@ GAME_OFF = "Unofficial source, read only. Works while recording."
 MY_COLS = {"when": ("Session", 130), "lap": ("Lap", 44), "still": ("Stationary", 84), "fuel": ("Fuel added [L]", 110),
            "ve": ("Energy added [%]", 120), "rate": ("Refuelling [L/s]", 120), "tyres": ("Tyres", 64),
            "lane": ("Lost in the pit lane", 130), "lost": ("Lost in total", 94)}
-RIV_COLS = {"driver": ("Driver", 170), "cls": ("Class", 80), "laps": ("Laps", 60), "stops": ("Stops", 60),
+RIV_COLS = {"driver": ("Driver", 170), "cls": ("Class", 96), "laps": ("Laps", 60), "stops": ("Stops", 60),
             "run": ("Average stint [laps]", 140), "at": ("Pitted on laps", 130), "still": ("Stationary", 90),
             "lane": ("In the pit lane", 110), "since": ("Laps since stop", 120)}
 SAVE_COLS = {"corner": ("Corner", 90), "less": ("Saved [L]", 90), "slower": ("Lost [s]", 90),
@@ -98,7 +98,7 @@ class StrategyTab:
         return kind(value=v if isinstance(v, type(default)) else default)
 
     def _tree(self, parent, cols, height=None):
-        box = ttk.Frame(parent)
+        box = self.app._card(parent, padding=(8, 6))
         t = ttk.Treeview(box, columns=list(cols), show="headings", selectmode="browse",
                          **({"height": height} if height else {}))
         for c, (text, width) in cols.items():
@@ -142,12 +142,12 @@ class StrategyTab:
         def field(n, label, widget, span=1):
             """Pole nr n w siatce 4 kolumny x 4 wiersze (wypelnianej kolumnami)."""
             c, r = divmod(n, 4)
-            lbl(form, label).grid(row=r, column=c * 2, sticky="w", padx=(0 if c == 0 else 12, 6), pady=2)
+            lbl(form, label).grid(row=r, column=c * 2, sticky="w", padx=(0 if c == 0 else 10, 6), pady=2)
             widget.grid(row=r, column=c * 2 + 1, columnspan=span, sticky="w", pady=2)
             return widget
-        spin = lambda var, a, b, step: ttk.Spinbox(form, textvariable=var, from_=a, to=b, increment=step, width=6,
+        spin = lambda var, a, b, step: ttk.Spinbox(form, textvariable=var, from_=a, to=b, increment=step, width=5,
                                                    command=self._changed)
-        cb = field(0, "Race length in", ttk.Combobox(form, textvariable=self.mode, state="readonly", width=7,
+        cb = field(0, "Race length in", ttk.Combobox(form, textvariable=self.mode, state="readonly", width=6,
                                                      values=["time", "laps"]))
         cb.bind("<<ComboboxSelected>>", lambda e: self._changed())
         self.w_min = field(1, "Minutes", spin(self.minutes, 10, 1440, 10))
@@ -156,11 +156,11 @@ class StrategyTab:
         self.entry, self.box = {}, {}
         for n, (key, (label, _)) in enumerate(FIELDS.items(), 4):
             self.entry[key] = tk.StringVar()
-            e = self.box[key] = field(n, label, ttk.Entry(form, textvariable=self.entry[key], width=8))
+            e = self.box[key] = field(n, label, ttk.Entry(form, textvariable=self.entry[key], width=6))
             e.bind("<KeyRelease>", lambda ev, k=key: self._typed(k))
             e.bind("<FocusIn>", lambda ev: ev.widget.select_range(0, "end"))
             e.bind("<FocusOut>", lambda ev: self._show_values())
-        who = field(13, "Drivers", ttk.Entry(form, textvariable=self.drivers, width=13))
+        who = field(13, "Drivers", ttk.Entry(form, textvariable=self.drivers, width=10))
         spins += [who, field(14, "Stints in a row", spin(self.row, 1, 6, 1))]
         for w in spins:
             w.bind("<KeyRelease>", lambda e: self._changed())
@@ -190,8 +190,10 @@ class StrategyTab:
         self.advice.pack_configure(pady=6)
         right = ttk.Frame(f)
         right.pack(side="left", fill="both", expand=True)
-        self.line = tk.Canvas(right, height=round(74 * self.app.scale), background=CARD, highlightthickness=0)
-        self.line.pack(fill="x", pady=(0, 6))
+        card = self.app._card(right, padding=(8, 6))
+        card.pack(fill="x")
+        self.line = tk.Canvas(card, height=round(74 * self.app.scale), background=CARD, highlightthickness=0)
+        self.line.pack(fill="x")
         self.line.bind("<Configure>", lambda e: self._draw_line())
         box, self.stop_tree = self._tree(right, STOP_COLS)
         box.pack(fill="both", expand=True)

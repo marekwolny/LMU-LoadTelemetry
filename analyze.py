@@ -53,7 +53,7 @@ def columns(fh, *names):
     head = next(rd, [])
     ix = {k: i for i, k in enumerate(head)}
     at = [ix.get(n, len(head)) for n in names]
-    pick = itemgetter(*at)
+    pick = itemgetter(*at) if len(at) > 1 else lambda row: (row[at[0]],)
     width = len(head)
     for row in rd:
         if len(row) == width:

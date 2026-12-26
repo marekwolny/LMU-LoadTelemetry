@@ -168,10 +168,10 @@ PL = {
     "Δ throttle": "Δ gazu",
     "Data": "Dane",
     "{} (you)": "{} (Ty)",
-    "Click ☐/☑ in the “Chart” column to add/remove a driver from the charts and map. Double-click = go to the "
+    "Click the square in the “Chart” column to add/remove a driver from the charts and map. Double-click = go to the "
     "charts.  ★ = reference.  Δ braking / Δ throttle: average in metres relative to the reference (negative = "
     "earlier). “Data” = samples/s of the lap: at ~5 Hz differences < 10–15 m are approximate":
-        "Kliknij ☐/☑ w kolumnie „Wykres”, aby dodać lub usunąć kierowcę z wykresów i mapy. Dwuklik = przejdź do "
+        "Kliknij kwadracik w kolumnie „Wykres”, aby dodać lub usunąć kierowcę z wykresów i mapy. Dwuklik = przejdź do "
         "wykresów.  ★ = referencja.  Δ hamowania / Δ gazu: średnio w metrach względem referencji (ujemne = "
         "wcześniej). „Dane” = ile próbek/s ma okrążenie: przy ~5 Hz różnice < 10–15 m są przybliżone",
 
@@ -195,6 +195,9 @@ PL = {
     "biggest loss": "największa strata",
     "biggest gain": "największy zysk",
     "DELTA [s]": "DELTA [s]",
+    "DELTA [s]  vs {}": "DELTA [s]  vs {}",
+    "LINE [m]": "LINIA [m]",
+    "LINE [m]  top = left edge, bottom = right": "LINIA [m]  góra = lewa krawędź, dół = prawa",
     "DELTA [s]  vs {}   (up = slower, down = faster)": "DELTA [s]  vs {}   (wyżej = wolniej, niżej = szybciej)",
     "SPEED [km/h]": "PRĘDKOŚĆ [km/h]",
     "THROTTLE": "GAZ",
@@ -221,8 +224,8 @@ PL = {
     "even": "równo",
     "optimum here: {}": "optimum tu: {}",
     "Biggest loss": "Najwięcej tracisz",
-    "total loss {#} s on {#} of {#} segments  ·  ◀ ▶ / arrow keys = next segment":
-        "suma strat {} s na {} z {} odcinków  ·  ◀ ▶ / strzałki = kolejny odcinek",
+    "total loss {#} s on {#} of {#} segments": "suma strat {} s na {} z {} odcinków",
+    "◀ ▶ / arrow keys = next segment": "◀ ▶ / strzałki = kolejny odcinek",
     "time": "czas",
     "entry": "wejście",
     "exit": "wyjście",

@@ -13,6 +13,7 @@ import hashlib
 import http.server
 import json
 import os
+import pickle
 import shutil
 import subprocess
 import sys
@@ -109,6 +110,12 @@ for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "python/LICENSE.txt"):
 p = run("analyze.py", rec, "--out", data / "analysis" / "x")
 assert p.returncode == 0 and p.stdout.strip(), "analysis"
 assert (data / "analysis" / "x" / "report.html").exists(), "HTML report"
+# proces liczacy w tle: tak okno czyta nagrania
+p = subprocess.run([EXE, "-u", "lmu_work.py"], capture_output=True, timeout=120, input=pickle.dumps(
+    ("lmu_laps", "cached", (str(rec), str(data / "analysis" / "_laps"), 4000.0))))
+print("--- lmu_work.py", p.returncode, len(p.stdout), p.stderr[-1500:], flush=True)
+ok, laps = pickle.loads(p.stdout)
+assert ok and laps, "background reader"
 p = run("to_motec.py", rec, "--out", data / "motec")
 assert p.returncode == 0 and "[OK]" in p.stdout, "MoTeC"
 p = run("record.py", "--probe-seconds", "1")
