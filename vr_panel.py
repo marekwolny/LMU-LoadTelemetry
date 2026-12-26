@@ -441,7 +441,7 @@ class Car(Panel):
 
     def draw(self, o):
         up = [" ▲" if d > e else " ▼" if d < -e else "" for d, e in zip(o["trend"], (0.2, 0.2, 0.01, 0.01))]
-        src = {"published": "measured by Blamant", "own": "from your recordings", "measured": "from recordings",
+        src = {"fastest": "fastest drivers", "published": "measured by Blamant", "own": "from your recordings", "measured": "from recordings",
                "limiter": "estimate"}.get(o["shift_source"], "")
         for key, text in {
             "rpm_top": f"{o['rpm_top']:.0f}", "torque": f"{o['torque']:.0f} Nm", "power": f"{o['power']:.0f} kW",

@@ -1,6 +1,7 @@
 """Obroty, przy ktorych warto wrzucic wyzszy bieg, dla kazdego auta w LMU.
 
 Zrodla, od najwazniejszego:
+  fastest    tak zmieniaja najszybsi kierowcy w powtorkach gry (lmu_shift_replays.py),
   published  tabela GT3, ktora zmierzyl Blamant (MIT, patrz THIRD_PARTY_NOTICES.md),
   own        policzone z Twoich nagran (shift_points.json w folderze danych),
   measured   policzone ta sama metoda z nagran autora programu,
@@ -28,6 +29,7 @@ from pathlib import Path
 import lmu_paths
 
 OWN = lmu_paths.DATA / "shift_points.json"
+OWN_FASTEST = lmu_paths.DATA / "shift_fastest.json"
 BIN = 100                   # obr/min na jeden punkt krzywej silnika
 ROLL = 0.15                 # opor toczenia [m/s2]
 MARGIN = 50                 # tyle przed odcieciem, gdy silnik ciagnie do konca
@@ -40,31 +42,39 @@ LE_MANS = ("le mans", "lemans", "sarthe")
 
 # (klasy, id, slowa w nazwie auta lub zespolu); kolejnosc ma znaczenie: pierwszy pasujacy wygrywa
 CARS = [
-    (GT3, "lamborghini-huracan-gt3", ("lamborghini", "lambo")),
-    (GT3, "ferrari-296-gt3", ("af corse", "spirit of race", "kessel", "gr racing", "ferrari")),
-    (GT3, "aston-vantage-gt3", ("heart of racing", "station", "aston")),
+    (GT3, "lamborghini-huracan-gt3", ("lamborghini", "lambo", "huracan", "iron lynx 2024", "iron dames 2024")),
+    (GT3, "ferrari-296-gt3", ("af cors", "spirit of race", "kessel", "gr racing", "ferrari", "296gt3", "jmw",
+                              "tempesta")),
+    (GT3, "aston-vantage-gt3", ("heart of racing", "station", "aston", "racing spirit of l", "amr gt3")),
     (GT3, "bmw-m4-gt3", ("wrt", "bmw")),
-    (GT3, "mclaren-720s-gt3", ("united autosports", "garage 59", "inception", "mclaren")),
-    (GT3, "porsche-911-gt3", ("iron dames", "high class", "manthey", "porsche")),
+    (GT3, "mclaren-720s-gt3", ("united autosports", "garage 59", "inception", "mclaren", "logitech g")),
+    (GT3, "porsche-911-gt3", ("iron dames", "high class", "manthey", "porsche", "911gt3r")),
     (GT3, "ford-mustang-gt3", ("ford", "mustang")),
     (GT3, "lexus-rcf-gt3", ("akkodis", "lexus")),
-    (GT3, "corvette-z06-gt3", ("tf sport", "corvette")),
+    (GT3, "corvette-z06-gt3", ("tf sport", "corvette", "z06", "by tf", "awa racing", "13 autosport")),
     (GT3, "mercedes-amg-gt3", ("mercedes", "iron lynx")),
     (HYPER, "ferrari-499p", ("ferrari", "af corse", "499p")),
     (HYPER, "toyota-gr010", ("toyota", "gr010")),
     (HYPER, "lamborghini-sc63", ("lamborghini", "iron lynx", "sc63")),
-    (HYPER, "cadillac-v-series-r", ("cadillac", "whelen", "wayne taylor")),
+    (HYPER, "cadillac-v-series-r", ("cadillac", "whelen", "wayne taylor", "action express", "vlmdh")),
     (HYPER, "bmw-m-hybrid-v8", ("bmw", "wrt")),
     (HYPER, "peugeot-9x8", ("peugeot", "9x8")),
     (HYPER, "alpine-a424", ("alpine", "a424")),
     (HYPER, "genesis-gmr-001", ("genesis", "gmr")),
     (HYPER, "aston-valkyrie", ("aston", "valkyrie", "heart of racing")),
     (HYPER, "porsche-963", ("porsche", "963", "proton", "jota")),
+    (("GTE",), "aston-vantage-gte", ("aston", "vantage", "by tf", "tf sport", "station", "heart of racing", "gmb",
+                                     "amv", "northwest")),
+    (("GTE",), "corvette-c8r-gte", ("corvette", "c8r")),
+    (("GTE",), "ferrari-488-gte", ("ferrari", "488", "af corse", "kessel", "walkenhorst", "jmw")),
+    (("GTE",), "porsche-911-gte", ("porsche", "911", "project 1", "proton", "iron dames", "iron lynx", "gr racing")),
     (("LMP2",), "oreca-07-wec", ("",)),
     (("LMP2_ELMS",), "oreca-07-elms", ("",)),
-    (("LMP3",), "ginetta-g61", ("ginetta", "g61")),
-    (("LMP3",), "ligier-js-p325", ("ligier", "js p3")),
-    (("LMP3",), "duqueine-d09", ("duqueine", "d09")),
+    (("LMP3",), "adess-ad25", ("adess",)),
+    (("LMP3",), "duqueine-d09", ("duqueine", "d09", "wtm", "r-ace")),
+    (("LMP3",), "ligier-js-p325", ("ligier", "js p3", "inter europol", "eurointernational", "virage", "clx",
+                                   "racing spirit of l", "ultimate", "m racing", "rinaldi", "rlr")),
+    (("LMP3",), "ginetta-g61", ("ginetta", "g61", "dkr")),
 ]
 
 # Blamant: https://www.youtube.com/watch?v=9aLDwIj8SJg, za https://github.com/MegaSzczur/lmu-shift-beep (MIT)
@@ -88,6 +98,40 @@ MEASURED = {                        # grudzien 2026, measure() na nagraniach aut
 }
 
 
+FASTEST = {                         # grudzien 2026, 337 powtorek: mediana najszybszych kierowcow w danym aucie
+    "adess-ad25": {"gears": {1: 6920, 2: 6840, 3: 6820, 4: 6760, 5: 6700}, "drivers": 48},
+    "alpine-a424": {"gears": {2: 8530, 3: 8680, 4: 8670, 5: 8710, 6: 8620}, "drivers": 8},
+    "aston-valkyrie": {"gears": {2: 8420, 3: 8360, 4: 8350, 5: 8330, 6: 8100}, "drivers": 8},
+    "aston-vantage-gt3": {"gears": {1: 7030, 2: 7040, 3: 7070, 4: 7040, 5: 7000}, "drivers": 62},
+    "aston-vantage-gte": {"gears": {1: 7040, 2: 7040, 3: 6980, 4: 6950, 5: 6860}, "drivers": 44},
+    "bmw-m-hybrid-v8": {"gears": {1: 8060, 2: 8020, 3: 7980, 4: 7920, 5: 7940, 6: 7880}, "drivers": 46},
+    "bmw-m4-gt3": {"gears": {1: 7210, 2: 7190, 3: 7170, 4: 7150, 5: 6960}, "drivers": 300},
+    "cadillac-v-series-r": {"gears": {1: 8970, 2: 8700, 3: 8760, 4: 8680, 5: 8660, 6: 8590}, "drivers": 25},
+    "corvette-c8r-gte": {"gears": {1: 7160, 2: 7190, 3: 7150, 4: 7130, 5: 6980}, "drivers": 27},
+    "corvette-z06-gt3": {"gears": {1: 7840, 2: 7790, 3: 7770, 4: 7730, 5: 7680}, "drivers": 64},
+    "duqueine-d09": {"gears": {1: 6940, 2: 6900, 3: 6850, 4: 6830, 5: 6800}, "drivers": 104},
+    "ferrari-296-gt3": {"gears": {1: 7570, 2: 7520, 3: 7480, 4: 7460, 5: 7390}, "drivers": 164},
+    "ferrari-488-gte": {"gears": {1: 7100, 2: 7110, 3: 7120, 4: 7060, 5: 6800}, "drivers": 44},
+    "ferrari-499p": {"gears": {1: 8100, 2: 7850, 3: 7870, 4: 7840, 5: 7840, 6: 7650}, "drivers": 42},
+    "ford-mustang-gt3": {"gears": {1: 7980, 2: 7950, 3: 7920, 4: 7920, 5: 7870}, "drivers": 90},
+    "genesis-gmr-001": {"gears": {1: 8350, 2: 8270, 3: 8240, 4: 8220, 5: 8180, 6: 8070}, "drivers": 45},
+    "ginetta-g61": {"gears": {1: 6940, 2: 6870, 3: 6850, 4: 6820, 5: 6740}, "drivers": 126},
+    "lamborghini-huracan-gt3": {"gears": {1: 8120, 2: 8200, 3: 8230, 4: 8220, 5: 8130}, "drivers": 42},
+    "lamborghini-sc63": {"gears": {2: 7920, 3: 7960, 4: 7980, 5: 7970, 6: 7930}, "drivers": 12},
+    "lexus-rcf-gt3": {"gears": {1: 6990, 2: 6970, 3: 7000, 4: 6980, 5: 6910}, "drivers": 144},
+    "ligier-js-p325": {"gears": {1: 6950, 2: 6940, 3: 6890, 4: 6850, 5: 6780}, "drivers": 62},
+    "mclaren-720s-gt3": {"gears": {1: 7680, 2: 7630, 3: 7620, 4: 7590, 5: 7540}, "drivers": 125},
+    "mercedes-amg-gt3": {"gears": {1: 7420, 2: 7350, 3: 7320, 4: 7280, 5: 7050}, "drivers": 93},
+    "oreca-07-elms": {"gears": {1: 8610, 2: 8570, 3: 8590, 4: 8580, 5: 8570}, "drivers": 579},
+    "oreca-07-wec": {"gears": {1: 7960, 2: 7930, 3: 7930, 4: 7910, 5: 7900}, "drivers": 142},
+    "peugeot-9x8": {"gears": {1: 8540, 2: 8480, 3: 8390, 4: 8380, 5: 8290, 6: 8190}, "drivers": 44},
+    "porsche-911-gt3": {"gears": {1: 9030, 2: 8990, 3: 9010, 4: 8940, 5: 8860}, "drivers": 286},
+    "porsche-911-gte": {"gears": {1: 9040, 2: 9080, 3: 9020, 4: 9040, 5: 8940}, "drivers": 49},
+    "porsche-963": {"gears": {1: 8200, 2: 8180, 3: 8130, 4: 8080, 5: 8040, 6: 7900}, "drivers": 27},
+    "toyota-gr010": {"gears": {1: 8110, 2: 8210, 3: 8110, 4: 8100, 5: 8080, 6: 7940}, "drivers": 20},
+}
+
+
 def identify(cls: str, vehicle: str, model: str = "", max_rpm: float = 0.0) -> str | None:
     """Id auta z klasy i nazwy (gra podaje nazwe zespolu, czasem tez model)."""
     text = f"{vehicle} {model}".lower()
@@ -100,21 +144,34 @@ def identify(cls: str, vehicle: str, model: str = "", max_rpm: float = 0.0) -> s
     return None
 
 
-def load_own(path: Path | None = None) -> dict:
+def _load(path) -> dict:
     try:
-        d = json.loads(Path(path or OWN).read_text(encoding="utf-8"))
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
+def load_own(path: Path | None = None, fastest: Path | None = None) -> dict:
+    """Policzone na tym komputerze: z nagran i z powtorek. Powtorki licza sie, gdy jest w nich wiecej
+    szybkich kierowcow niz w tabeli FASTEST (Alpine i Valkyrie maja tam tylko po 8)."""
+    own = {car: e for car, e in _load(path or OWN).items() if e.get("gears")}
+    for car, e in _load(fastest or OWN_FASTEST).items():
+        if e.get("gears") and e.get("drivers", 0) >= FASTEST.get(car, {}).get("drivers", 10):
+            own[car] = {**e, "source": "fastest"}
+    return own
+
+
 def points(car: str | None, track: str, max_rpm: float, own: dict | None = None) -> dict | None:
     """{"gears": {bieg: obr/min}, "any": dla pozostalych biegow, "source"} albo None."""
-    if car in PUBLISHED:
+    mine = (own or {}).get(car) if car else None
+    if mine and mine.get("source") != "fastest" and (car in FASTEST or car in PUBLISHED):
+        mine = None
+    if not mine and car not in FASTEST and car in PUBLISHED:
         rpm = PUBLISHED[car][any(w in (track or "").lower() for w in LE_MANS)]
         return {"gears": {}, "any": rpm, "source": "published"}
-    for table, source in ((own or {}, "own"), (MEASURED, "measured")):
-        e = table.get(car) if car else None
+    for e, source in ((mine, (mine or {}).get("source", "own")), (FASTEST.get(car), "fastest"),
+                      (MEASURED.get(car), "measured")):
         if e:
             gears = {int(k): v for k, v in e["gears"].items()}
             return {"gears": gears, "any": int(statistics.median(gears.values())), "source": source}
@@ -325,7 +382,7 @@ def main(argv=None) -> int:
     if not found:
         print("[SHIFT] no usable recordings")
         return 1
-    merged = {**load_own(a.out), **found}
+    merged = {**_load(a.out), **found}
     Path(a.out).write_text(json.dumps(merged, indent=1), encoding="utf-8")
     print(f"[OK] {len(found)} cars -> {a.out}")
     return 0

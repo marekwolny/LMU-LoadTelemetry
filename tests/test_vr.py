@@ -5,11 +5,13 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -17,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 import lmu_live          # noqa: E402
 import lmu_refs          # noqa: E402
 import lmu_shift         # noqa: E402
+import lmu_shift_replays # noqa: E402
 import lmu_shm as L      # noqa: E402
 
 TRACK, CLS, LENGTH = "Test Ring", "LMP2_ELMS", 4000.0
@@ -200,13 +203,84 @@ class Memory(unittest.TestCase):
 class Shift(unittest.TestCase):
     def test_every_source(self):
         p = lmu_shift.points("ferrari-296-gt3", "Monza", 8000)
-        self.assertEqual((p["any"], p["source"]), (7300, "published"))
-        self.assertEqual(lmu_shift.points("lexus-rcf-gt3", "Circuit de la Sarthe", 7500)["any"], 7150)
+        self.assertEqual((p["gears"][3], p["source"]), (7480, "fastest"))
         own = {"toyota-gr010": {"gears": {"4": 8000}}}
-        self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500, own)["source"], "own")
-        self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500)["source"], "measured")
+        self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500, own)["source"], "fastest")
+        own["toyota-gr010"]["source"] = "fastest"                       # z powtorek na tym komputerze
+        self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500, own)["gears"], {4: 8000})
+        with patch.object(lmu_shift, "FASTEST", {}):
+            self.assertEqual(lmu_shift.points("ferrari-296-gt3", "Monza", 8000)["any"], 7300)
+            self.assertEqual(lmu_shift.points("lexus-rcf-gt3", "Circuit de la Sarthe", 7500)["any"], 7150)
+            self.assertEqual(lmu_shift.points("toyota-gr010", "", 8500)["source"], "measured")
+            self.assertEqual(lmu_shift.points("x", "", 8500, {"x": {"gears": {"4": 8000}}})["source"], "own")
         self.assertEqual(lmu_shift.points(None, "", 8000), {"gears": {}, "any": 7880, "source": "limiter"})
         self.assertIsNone(lmu_shift.points(None, "", 0))
+
+    def test_car_from_the_team_name(self):
+        for cls, team, car in (("GT3", "Iron Lynx 2024 #60:WEC", "lamborghini-huracan-gt3"),
+                               ("GT3", "Iron Lynx 2025 #61:WEC", "mercedes-amg-gt3"),
+                               ("GT3", "Iron Dames 2025 #85:LM", "porsche-911-gt3"),
+                               ("GT3", "Racing Spirit of L\ufffdman 2025 #10", "aston-vantage-gt3"),
+                               ("GT3", "Racing Team Turkey by TF 2026 #34", "corvette-z06-gt3"),
+                               ("GTE", "Iron Lynx #60:WEC", "porsche-911-gte"),
+                               ("GTE", "AF Corse #21:WEC", "ferrari-488-gte"),
+                               ("LMP3", "WTM by Rinaldi Racing 2025 #12", "duqueine-d09"),
+                               ("LMP3", "DKR Engineering #4:ELMS", "ginetta-g61"),
+                               ("Hyper", "Action Express Racing #311", "cadillac-v-series-r")):
+            self.assertEqual(lmu_shift.identify(cls, team), car, team)
+        for car in {c for _k, c, _w in lmu_shift.CARS}:
+            self.assertIn(car, lmu_shift.FASTEST)
+
+    def replay(self, folder, cars):
+        """Powtorka i wyniki: cars = [(kierowca, czas okrazenia, obroty zmiany, pomoce)], 50 zapisow/s."""
+        frames = []
+        for k in range(50 * 110):
+            t, body = k / 50 + 0.02, b""
+            for slot, (_n, _lap, top, _a) in enumerate(cars):
+                step = k % 100                          # co 2 s: 3. bieg, dwie ramki luzu, 4. bieg
+                gear = 3 if step < 50 else 0 if step < 52 else 4
+                rpm = top - (49 - step) * 20 if step < 50 else top - 200 if step < 52 else top - 900
+                gas = 0 if gear == 0 else 63
+                data = bytearray(66)
+                data[5:9] = struct.pack("<I", gas << 11 | round(rpm / lmu_shift_replays.RPM) << 18)
+                body += struct.pack("<I", slot | 65 << 8 | gear + 8 << 17) + data
+            frames.append(struct.pack("<fH", t, len(cars)) + body)
+        frames.insert(9, frames[5])                     # gra powtarza czasem ramke
+        foot = 61 + sum(map(len, frames))
+        head = bytearray(61)
+        head[45:49], head[53:57] = b"IRSR", struct.pack("<I", foot)
+        names = b"".join(bytes([s, len(c[0].encode())]) + c[0].encode() + bytes(27) for s, c in enumerate(cars))
+        vcr, xml = folder / "Test Ring Q1 1.Vcr", folder / "2026_12_26_21_04_13-94Q1.xml"
+        vcr.write_bytes(bytes(head) + b"".join(frames) + b"{}" + names)
+        xml.write_text("<r><Qualify>" + "".join(
+            f"<Driver><Name>{n}</Name><CarType>Oreca 07</CarType><CarClass>LMP2_ELMS</CarClass>"
+            f'<Lap num="1" et="--.---">--.----</Lap><Lap num="2" et="10.0">{lap}</Lap>'
+            f"<ControlAndAids>PlayerControl,{aids}</ControlAndAids></Driver>" for n, lap, _r, aids in cars)
+            + "</Qualify></r>", encoding="utf-8")
+        return vcr, xml
+
+    def test_fastest_drivers_in_a_replay(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            vcr, xml = self.replay(d, [("Ann", 60.0, 8500, "Clutch"), ("Bo\u017cena", 60.2, 8600, "Clutch"),
+                                       ("Cy", 60.4, 8550, "Clutch"), ("Slow", 64.0, 7000, "Clutch"),
+                                       ("Robot", 59.0, 6500, "Clutch,AutoShift=3")])
+            got = lmu_shift_replays.read(vcr, [xml])
+            self.assertEqual(len(got), 4)                               # automatyczna skrzynia sie nie liczy
+            self.assertNotIn("Ann", json.dumps(got))
+            self.assertEqual(lmu_shift_replays.fastest({"a": got})["oreca-07-elms"]["gears"], {"3": 8550})
+            out, cache = d / "shift_fastest.json", d / "cache" / "c.json"
+            cmd = [sys.executable, str(ROOT / "lmu_shift_replays.py"), str(d), "--results", str(d),
+                   "--cache", str(cache), "--out", str(out)]
+            subprocess.run(cmd, check=True, capture_output=True)
+            vcr.unlink()                                                # wynik skasowanej powtorki zostaje
+            self.assertIn("[OK] 1 cars", subprocess.run(cmd, check=True, capture_output=True, text=True).stdout)
+            self.assertEqual(lmu_shift.load_own(d / "none", out), {})   # za malo kierowcow, zostaje tabela
+            with patch.dict(lmu_shift.FASTEST, {"oreca-07-elms": {"gears": {3: 1}, "drivers": 3}}):
+                self.assertEqual(lmu_shift.load_own(d / "none", out)["oreca-07-elms"]["source"], "fastest")
+            vcr.write_bytes(b"x" * 500)
+            with self.assertRaises(ValueError):
+                lmu_shift_replays.read(vcr, [xml])
 
     def pull(self, rate, noise=0.0, thr=1.0, top=False, hz=50):
         """[(rpm, lights, shift now)] of one full-throttle pull from 6000 to 8200 rpm, upshift at 8000."""

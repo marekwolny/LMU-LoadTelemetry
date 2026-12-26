@@ -156,9 +156,10 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     poprzednie ustawienia); okien nie minimalizuj. „Pokaż na przykładowych danych” pomaga je ustawić.
     **Diody** zapalają się po kolei, a zaraz po ostatniej czerwonej wszystkie robią się niebieskie: wtedy zmień
     bieg (na najwyższym biegu się nie świecą). Drugi wygląd: „diody schodzące do środka”, w którym niebieskie
-    robią się trzy środkowe. Używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne
-    auta są policzone z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z
-    moich nagrań” liczy auta, którymi jeździsz.
+    robią się trzy środkowe. Używają najlepszych obrotów zmiany biegu Twojego auta: osobno dla każdego
+    biegu, takich, przy jakich zmieniają najszybsi w powtórkach z gry (30 aut); `~` oznacza oszacowanie (brak danych
+    o aucie: tuż przed odcięciem). „Policz z powtórek gry” liczy to samo z Twoich powtórek; auto, które ma w nich
+    więcej szybkich kierowców, dostaje nowe obroty.
     **Najszybsze okrążenia**: historia dla toru i klasy oraz okrążenie do delty. Wczytasz swoje okrążenie,
     okrążenie dowolnego kierowcy z nagrania, plik `.tplap` albo okrążenia z TinyPedal; Twoje szybsze samo
     zastąpi wczytane,
@@ -433,7 +434,8 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_strategy.py`, `lmu_strategy_ui.py` | plan wyścigu, postoje, oszczędzanie paliwa, strategia na żywo + ekrany grupy „Wyścig” |
 | `vr_panel.py`, `lmu_live.py` | panele VR na żywo (osobny proces) i liczby, które pokazują |
 | `lmu_vr_ui.py`, `lmu_refs.py` | okno „Panele VR”; najszybsze okrążenia, historia i okrążenie do delty (`best_laps/`) |
-| `lmu_shift.py` | najlepsze obroty zmiany biegu dla auta: opublikowane, policzone z nagrań albo oszacowane |
+| `lmu_shift.py` | najlepsze obroty zmiany biegu dla auta i biegu: od najszybszych, opublikowane, z nagrań albo oszacowane |
+| `lmu_shift_replays.py` | czyta powtórki gry (`.Vcr`) i liczy, przy jakich obrotach najszybsi zmieniają bieg |
 | `lmu_gameapi.py` | pytania do działającej gry (tylko odczyt): czas postoju, pogoda, zapas opon |
 | `lmu_work.py` | czyta nagrania w osobnych procesach o niskim priorytecie, żeby okno działało płynnie |
 | `lmu_nav.py` | pięć grup i ich ekrany |

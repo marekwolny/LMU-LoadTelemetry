@@ -25,6 +25,8 @@ copilot_audio/
 vr_panels.json
 vr_windows.json
 shift_points.json
+shift_fastest.json
+cache/
 best_laps/
 
 # budowanie aplikacji Windows

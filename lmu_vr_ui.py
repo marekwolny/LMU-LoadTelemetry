@@ -215,7 +215,11 @@ class VrWindow:
 
         card = self._section(f, "Upshift rpm")
         self.shift = self._text(card)
-        ttk.Button(card, text="Measure from my recordings", command=self._measure).pack(anchor="w", pady=(4, 0))
+        row = ttk.Frame(card, style="White.TFrame")
+        row.pack(fill="x", pady=(4, 0))
+        ttk.Button(row, text="Measure from the game replays", command=self._replays).pack(side="left")
+        ttk.Button(row, text="Measure from my recordings", command=self._measure).pack(side="left", padx=8)
+        lmu_theme.flow(row)
 
     def _back_state(self):
         on = lmu_kneeboard.switched(lmu_kneeboard.settings_dir())
@@ -311,10 +315,10 @@ class VrWindow:
         self.shift.configure(text=(
             "The shift lights fill up one by one. Right after the last red one they all turn blue: shift now. "
             "From the edges to the centre: the three middle ones turn blue. "
-            "GT3: rpm measured by Blamant. Other cars: measured from recordings, and “~” marks a guess (just before "
-            "the limiter)."))
+            "The rpm is set for each car and gear: this is where the fastest drivers change up in the game replays. "
+            "“~” marks a guess for a car without data (just before the limiter)."))
         if own:
-            self._note(f"My recordings: rpm for {len(own)} cars.")
+            self._note(f"Measured on this computer: rpm for {len(own)} cars.")
 
     # ------------------------------------------------------------ prace w tle
     def _work(self, start, fn):
@@ -354,6 +358,14 @@ class VrWindow:
             return ("Too little full-throttle driving in the recordings." if rc else
                     "Done. The panels use it from the next start.")
         self._work("Measuring the upshift rpm…", go)
+
+    def _replays(self):
+        def go():
+            rc, last = self._script(lmu_paths.CODE / "lmu_shift_replays.py")
+            if rc and "[SHIFT] no" not in last:
+                raise ValueError(last)
+            return ("No usable replays found." if rc else "Done. The panels use it from the next start.")
+        self._work("Reading the game replays, this takes a few minutes…", go)
 
     def _records(self):
         return lmu_paths.DATA / "records"

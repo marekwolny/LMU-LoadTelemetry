@@ -173,9 +173,9 @@ Everything lives in **one window**, and you browse results inside the app (no br
     settings back); do not minimize the windows. "Show with sample data" helps to place them.
     **Shift lights** come on one by one; right after the last red one they all turn blue: shift now (no lights
     in top gear). Second look: "shift lights from the edges to the centre", where the three middle ones turn
-    blue. They use the best upshift rpm of your car: GT3 measured by Blamant, other cars calculated from
-    recordings; `~` marks a guess (no data for the car: just before the limiter). "Measure from my recordings"
-    calculates the cars you drive.
+    blue. They use the best upshift rpm of your car: set for each car and gear from what the
+    fastest drivers do in game replays (30 cars); `~` marks a guess (no data for the car: just before the limiter).
+    "Measure from the game replays" does the same with your replays; a car with more fast drivers there takes over.
     **Fastest laps**: history per track and class, and the lap for the delta. Load your own lap, any driver's lap
     from a recording, a `.tplap` file or your TinyPedal laps; your faster lap takes over by itself,
   - **Corner line comparison**: when zoomed in, the map switches to a dark style: your line
@@ -456,7 +456,8 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `lmu_gameapi.py` | read-only questions to the running game: stop estimate, weather, tyre stock |
 | `vr_panel.py`, `lmu_live.py` | live VR panels (own process) and the values they show |
 | `lmu_vr_ui.py`, `lmu_refs.py` | "VR panels" window; fastest laps, history and the lap for the delta (`best_laps/`) |
-| `lmu_shift.py` | best upshift rpm per car: published, measured from recordings, or a guess |
+| `lmu_shift.py` | best upshift rpm per car and gear: from the fastest drivers, published, measured from recordings, or a guess |
+| `lmu_shift_replays.py` | reads the game replays (`.Vcr`) and finds at what rpm the fastest drivers change up |
 | `lmu_work.py` | reads recordings in separate low-priority processes, so the window stays smooth |
 | `lmu_nav.py` | the five groups and their screens |
 | `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
