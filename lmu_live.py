@@ -22,6 +22,7 @@ FREEZE = 3.0                # s za linia: wynik calego okrazenia zamiast biezace
 SHIFT_LEAD = 0.15           # s: o tyle diody wyprzedzaja obroty (obraz w goglach i ruch reki)
 MAX_LEAD = 0.04             # ale najwyzej o 4% obrotow zmiany: buksowanie nie zapala diod za wczesnie
 LOCK, SPIN = 0.3, 0.1       # poslizg kola: blokada przy hamowaniu, buksowanie na gazie
+DENTS_FRONT, DENTS_REAR = (1, 0, 7), (3, 4, 5)    # mDentSeverity: 0 = przod, dalej w lewo dookola auta
 LEDS = 10
 LED_RANGE = 0.12            # diody zapalaja sie w ostatnich 12% obrotow przed zmiana
 RATE_SMOOTH = 0.25          # s: wygladzanie tempa obrotow (nierownosci toru kolysza nimi o ~100 obr/min)
@@ -95,6 +96,7 @@ class Live:
         self.own_shift = own_shift if own_shift is not None else lmu_shift.load_own()
         self.combo = None
         self.saver = None
+        self.suspension = None          # z lokalnej strony gry (vr_panel.Game); None = gra nie podala
         self._new_combo(None)
 
     # -------------------------------------------------------------- sesja
@@ -203,6 +205,7 @@ class Live:
         out.update(self._speeds(speed, thr, brk, et))
         out.update(self._tyres(t, s))
         out.update(self._weather(sc, et))
+        out.update(self._damage(t))
         self._trail(et, dist, thr, brk, speed)
         out["trail"], out["trail_et"] = self.trail, et
         return out
@@ -394,6 +397,21 @@ class Live:
         old = self.weather[0]
         return {"track_temp": now[1], "air_temp": now[2], "rain": now[3], "wet": now[4],
                 "trend": tuple(a - b for a, b in zip(now[1:], old[1:]))}
+
+    def _damage(self, t):
+        """Uszkodzenia 0..1. Gra daje kazdemu z 8 miejsc karoserii tylko 0, 1 albo 2, wiec przod i tyl
+        (po 3 miejsca) ida co 1/6. Zawieszenie: gorsze kolo osi; None = brak danych."""
+        dents = [min(int(d), 2) for d in t.mDentSeverity]
+        body = lambda places: sum(dents[i] for i in places) / (2 * len(places))
+        susp = []
+        for axle in ((0, 1), (2, 3)):
+            if any(t.mWheel[i].mDetached for i in axle):
+                susp.append(1.0)
+            else:
+                susp.append(max(self.suspension[i] for i in axle) if self.suspension else None)
+        # jedyna czesc, ktora w LMU odpada (poza kolami), to tylne skrzydlo
+        return {"dmg_front": body(DENTS_FRONT), "dmg_rear": 1.0 if t.mDetached else body(DENTS_REAR),
+                "susp_front": susp[0], "susp_rear": susp[1]}
 
     def _trail(self, et, dist, thr, brk, speed):
         if self.trail and et - self.trail[-1][0] < TRAIL_STEP:

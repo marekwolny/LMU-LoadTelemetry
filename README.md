@@ -168,7 +168,9 @@ Everything lives in **one window**, and you browse results inside the app (no br
     Four windows for OpenKneeboard: *LMU VR Dash* (shift lights, gear, speed, rpm, pedals, brake bias, TC/ABS and
     a 10 s trace with the lap you chase as dashed lines; yellow on the brake line = a wheel locks or ABS works,
     a yellow bar at the top edge = a locked wheel), *LMU VR Delta* (to the chosen lap, session, stint and
-    last lap), *LMU VR Tyres*, *LMU VR Car*. "Show the panels in
+    last lap), *LMU VR Tyres*, *LMU VR Car* (bottom row: damage in % of the front, the rear and
+    the suspension, worse wheel of each axle; the game gives the bodywork only in steps of about 17%, and a lost
+    rear wing counts as 100%). "Show the panels in
     OpenKneeboard" adds them to the headset and turns off the TinyPedal windows there ("Undo" brings the previous
     settings back); do not minimize the windows. "Show with sample data" helps to place them.
     **Shift lights** come on one by one; right after the last red one they all turn blue: shift now (no lights
