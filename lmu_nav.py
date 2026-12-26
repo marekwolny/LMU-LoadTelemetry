@@ -1,4 +1,4 @@
-"""Nawigacja podgladu: 4 grupy, a obok ekrany wybranej grupy (zamiast 10 zakladek w rzedzie).
+"""Nawigacja podgladu: 5 grup, a obok ekrany wybranej grupy (zamiast 10 zakladek w rzedzie).
 
 Strony nadal trzyma ttk.Notebook (jego wlasny pasek zakladek jest ukryty), wiec numery stron
 i vnb.select(i) w reszcie programu dzialaja bez zmian.
@@ -11,10 +11,11 @@ from tkinter import ttk
 
 import lmu_theme
 
-GROUPS = (("Results", ("Results", "Classes & cars")),
+GROUPS = (("Results", ("Results", "Progress", "Classes & cars")),
           ("Driving", ("Charts & map", "Braking zones", "Training plan", "AI brief")),
-          ("Car", ("Setup", "Handling", "Fuel")),
-          ("Laps", ("Laps & tyres",)))
+          ("Car", ("Setup", "Setup engineer", "Handling", "Fuel")),
+          ("Laps", ("Laps & tyres",)),
+          ("Race", ("Race plan", "Pit stops", "Fuel saving")))
 RENAMED = {"Results": "Ranking"}        # w grupie "Results" ekran nazywa sie inaczej niz grupa
 
 
@@ -25,11 +26,12 @@ class NavBar(ttk.Frame):
         pages = {nb.tab(t, "text").strip(): t for t in nb.tabs()}
         self.groups = {g: [(RENAMED.get(n, n), pages.pop(n)) for n in names if n in pages] for g, names in GROUPS}
         self.groups["Driving"] += pages.items()         # strona dodana gdzie indziej nie moze zniknac
+        self.groups = {g: items for g, items in self.groups.items() if items}
         self.last = {g: items[0][1] for g, items in self.groups.items()}
         self.group, self.page = tk.StringVar(self), tk.StringVar(self)
         for g in self.groups:
             ttk.Radiobutton(self, text=g, value=g, variable=self.group, style="Group.TRadiobutton",
-                            command=lambda g=g: nb.select(self.last[g])).pack(side="left")
+                            command=lambda g=g: nb.select(self._target(g))).pack(side="left")
         tk.Frame(self, background=lmu_theme.LINE, width=2, height=18).pack(side="left", padx=8)
         self.buttons = {}
         for g, items in self.groups.items():
@@ -46,6 +48,16 @@ class NavBar(ttk.Frame):
         nb.bind("<<NotebookTabChanged>>", lambda e: self.sync(), add="+")
         self.sync()
 
+    def _shown(self, page):
+        """Czesc stron jest tylko dla niektorych wierszy listy (Progress: tylko klasa na torze)."""
+        return str(self.nb.tab(page, "state")) != "hidden"
+
+    def _target(self, g):
+        """Ostatnio otwarty ekran grupy, a gdy jest teraz ukryty - pierwszy widoczny."""
+        if self._shown(self.last[g]):
+            return self.last[g]
+        return next((p for _, p in self.groups[g] if self._shown(p)), self.last[g])
+
     def sync(self):
         """Pokazuje przyciski grupy, do ktorej nalezy otwarta strona (takze po vnb.select z kodu)."""
         page = self.nb.select()
@@ -57,7 +69,7 @@ class NavBar(ttk.Frame):
         self.group.set(g)
         for name, bs in self.buttons.items():
             for b in bs:
-                if name == g:
+                if name == g and (name == "Laps" or self._shown(b.cget("value"))):
                     b.pack(side="left")
                 else:
                     b.pack_forget()

@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import csv
 import gzip
+import lmu_io
 import json
 import math
 import statistics
 from pathlib import Path
 
-VERSION = 5
+VERSION = 7
 G = 9.81
 WH = ("fl", "fr", "rl", "rr")
 PHASES = (("entry", "entry"), ("mid", "mid"), ("exit", "exit"))
@@ -39,7 +40,7 @@ def _f(x):
 
 def read_laps(path: Path, track_len: float):
     """Zwraca liste okrazen: dict(lap, time, rows=[dict kanalow + d])."""
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
+    with lmu_io.open_csv(path) as fh:
         r = csv.reader(fh)
         head = next(r)
         ix = {k: i for i, k in enumerate(head)}
@@ -63,7 +64,12 @@ def read_laps(path: Path, track_len: float):
             continue
         recs = []
         for row in rows:
-            rec = {k: _f(row[ix[k]]) if ix[k] < len(row) else None for k in keys}
+            try:
+                if len(row) != len(keys):
+                    raise ValueError
+                rec = dict(zip(keys, map(float, row)))
+            except ValueError:                      # puste pole albo uciety wiersz
+                rec = {k: _f(row[ix[k]]) if ix[k] < len(row) else None for k in keys}
             if rec["car_et"] is None or rec["speed"] is None:
                 continue
             recs.append(rec)
@@ -193,8 +199,17 @@ def _phase_bounds(c):
 
 def _stats(rows):
     """Metryki dla probek jednej fazy zakretu (jednego okrazenia)."""
+    # Online LMU zeruje naciski / grip / sily opon (fl_load itd. = 0). Katy poslizgu, temperatury
+    # i przeswit sa dalej zapisywane, wiec balans liczymy z samego poslizgu, a metryki z naciskow
+    # (nacisk na przod, LLTD, kola zewnetrzne, grip) tylko gdy naciski sa.
     cn = [r for r in rows if r["speed"] > 12 and abs(r["ax"] or 0) > 2.5
-          and min(r["fl_load"], r["fr_load"], r["rl_load"], r["rr_load"]) > 0]
+          and r.get("fl_slip") is not None and r.get("rl_slip") is not None]
+    # pliki telemetrii gry nie maja katow poslizgu: balans z modelu rowerowego
+    # (skret kol - rozstaw osi * a_boczne / v^2 = poslizg przod - tyl), kolumna us_kin
+    ck = [r for r in rows if r["speed"] > 12 and abs(r["ax"] or 0) > 2.5
+          and r.get("us_kin") is not None] if len(cn) < 5 else []
+    cl = [r for r in cn if min(r["fl_load"] or 0, r["fr_load"] or 0,
+                               r["rl_load"] or 0, r["rr_load"] or 0) > 0]
     out = {"n": len(rows)}
     if rows:
         out["t"] = rows[-1]["car_et"] - rows[0]["car_et"]
@@ -203,16 +218,29 @@ def _stats(rows):
         out["long_g"] = statistics.fmean((r["az"] or 0) for r in rows) / G
         out["thr"] = statistics.fmean(r["throttle"] or 0 for r in rows)
         out["brk"] = statistics.fmean(r["brake"] or 0 for r in rows)
-        out["rh_f"] = min(min(r["fl_rh"], r["fr_rh"]) for r in rows) * 100
-        out["rh_r"] = min(min(r["rl_rh"], r["rr_rh"]) for r in rows) * 100
+        rf = [min(r["fl_rh"], r["fr_rh"]) for r in rows if r["fl_rh"] is not None and r["fr_rh"] is not None]
+        rr = [min(r["rl_rh"], r["rr_rh"]) for r in rows if r["rl_rh"] is not None and r["rr_rh"] is not None]
+        if rf:
+            out["rh_f"] = min(rf) * 100
+        if rr:
+            out["rh_r"] = min(rr) * 100
         out["tc"] = statistics.fmean(r.get("tc_active") or 0 for r in rows)
         out["abs"] = statistics.fmean(r.get("abs_active") or 0 for r in rows)
+        # trail braking: jaka czesc jazdy w zakrecie (>0.6 g bocznie) odbywa sie na hamulcu
+        turning = [r for r in rows if abs(r["ax"] or 0) > 0.6 * G]
+        if len(turning) >= 5:
+            out["trail"] = sum(1 for r in turning if (r["brake"] or 0) > 0.05) / len(turning)
     if len(cn) >= 5:
         af = [(abs(r["fl_slip"]) + abs(r["fr_slip"])) / 2 for r in cn]
         ar = [(abs(r["rl_slip"]) + abs(r["rr_slip"])) / 2 for r in cn]
         out["slip_f"] = statistics.fmean(af)
         out["slip_r"] = statistics.fmean(ar)
         out["bal"] = out["slip_f"] - out["slip_r"]
+    elif len(ck) >= 5:
+        out["bal"] = statistics.fmean(r["us_kin"] for r in ck)
+        out["bal_src"] = "steer"
+    if len(cl) >= 5:
+        cn = cl
         tot = [r["fl_load"] + r["fr_load"] + r["rl_load"] + r["rr_load"] for r in cn]
         out["front"] = statistics.fmean((r["fl_load"] + r["fr_load"]) / t for r, t in zip(cn, tot)) * 100
         outside = []
@@ -232,13 +260,20 @@ def _stats(rows):
     return out
 
 
+def _hz(rows):
+    if len(rows) < 3:
+        return 100.0
+    dt = (rows[-1]["car_et"] - rows[0]["car_et"]) / (len(rows) - 1)
+    return min(200.0, max(1.0, 1.0 / dt)) if dt > 0 else 100.0
+
+
 def _median_dicts(ds):
     keys = set().union(*ds) if ds else set()
     out = {}
     for k in keys:
         vals = [d[k] for d in ds if d.get(k) is not None]
         if vals:
-            out[k] = statistics.median(vals)
+            out[k] = statistics.median(vals) if not isinstance(vals[0], str) else vals[0]
     return out
 
 
@@ -289,22 +324,32 @@ def analyze(path: Path, track_len: float, corner_names=None) -> dict:
         c["vmin"] = min(p.get("vmin", 999) for p in c["phases"].values())
     # opony i przeswit na calym okrazeniu
     rows = [r for l in use for r in l["rows"]]
+    def mean(vals):
+        vals = [v for v in vals if v is not None]
+        return statistics.fmean(vals) if vals else None
+
     tyres = {}
     for w in WH:
-        tyres[w] = {k: statistics.fmean(r[f"{w}_{k}"] for r in rows if r.get(f"{w}_{k}") is not None)
+        tyres[w] = {k: mean(r.get(f"{w}_{k}") for r in rows)
                     for k in ("t_in", "t_mid", "t_out", "press", "carcass")}
-        tyres[w]["brake_max"] = max(r[f"{w}_brake_t"] for r in rows)
-        tyres[w]["camber"] = math.degrees(statistics.fmean(r[f"{w}_camber"] for r in rows))
-        tyres[w]["wear"] = min(r[f"{w}_wear"] for r in rows)
-    fast = sorted(rows, key=lambda r: r["speed"])[int(len(rows) * 0.9):]
-    ride = {
-        "min_f": min(min(r["fl_rh"], r["fr_rh"]) for r in rows) * 100,
-        "min_r": min(min(r["rl_rh"], r["rr_rh"]) for r in rows) * 100,
-        "fast_f": statistics.fmean((r["fl_rh"] + r["fr_rh"]) / 2 for r in fast) * 100,
-        "fast_r": statistics.fmean((r["rl_rh"] + r["rr_rh"]) / 2 for r in fast) * 100,
-        "bottom": sum(1 for r in rows if min(r["fl_rh"], r["fr_rh"], r["rl_rh"], r["rr_rh"]) < 0.004)
-                  / max(1, len(use)),
-    }
+        tyres[w]["brake_max"] = max((r[f"{w}_brake_t"] for r in rows if r.get(f"{w}_brake_t") is not None),
+                                    default=None)
+        cam = mean(r.get(f"{w}_camber") for r in rows)
+        tyres[w]["camber"] = math.degrees(cam) if cam is not None else None
+        tyres[w]["wear"] = min((r[f"{w}_wear"] for r in rows if r.get(f"{w}_wear") is not None), default=None)
+    rrows = [r for r in rows if None not in (r.get("fl_rh"), r.get("fr_rh"), r.get("rl_rh"), r.get("rr_rh"))]
+    ride = {}
+    if rrows:
+        fast = sorted(rrows, key=lambda r: r["speed"])[int(len(rrows) * 0.9):]
+        ride = {
+            "min_f": min(min(r["fl_rh"], r["fr_rh"]) for r in rrows) * 100,
+            "min_r": min(min(r["rl_rh"], r["rr_rh"]) for r in rrows) * 100,
+            "fast_f": statistics.fmean((r["fl_rh"] + r["fr_rh"]) / 2 for r in fast) * 100,
+            "fast_r": statistics.fmean((r["rl_rh"] + r["rr_rh"]) / 2 for r in fast) * 100,
+            # na probke 100 Hz (plik gry ma inna czestotliwosc - skalujemy do 100 Hz)
+            "bottom": sum(1 for r in rrows if min(r["fl_rh"], r["fr_rh"], r["rl_rh"], r["rr_rh"]) < 0.004)
+                      * (100.0 / _hz(rrows)) / max(1, len(use)),
+        }
     return {"version": VERSION, "laps": [{"lap": l["lap"], "time": l["time"]} for l in use],
             "all_laps": len(laps), "corners": corners, "tyres": tyres, "ride": ride}
 

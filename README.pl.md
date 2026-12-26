@@ -58,10 +58,10 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Okno otwiera się od nowa w tym samym miejscu, a wybór jest zapamiętany. Raport HTML i brief AI zostają
   po angielsku.
 - **Podgląd (prawa strona)**:
-  Ekrany są w czterech grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
-  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo) i **Okrążenia** (Stint i opony, Równość
-  zakrętów, Technika jazdy). Każda grupa otwiera ostatnio używany ekran:
-  - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
+  Ekrany są w pięciu grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
+  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo), **Okrążenia** (Stint i opony, Równość
+  zakrętów, Technika jazdy) i **Wyścig** (Plan wyścigu, Postoje, Oszczędzanie paliwa). Każda grupa otwiera ostatnio używany ekran:
+  - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; kolorowy kwadracik wybiera kierowców do wykresów,
   - **Wykresy i mapa** — **delta czasu** (Porównaj X vs Y: gdzie zyskujesz/tracisz),
     stały pasek u góry z czasem obu kierowców w punkcie kursora (klik na wykresie = przypnij
     kursor, klik w pinezkę = odepnij) i szczegółami odcinka: czas, prędkość wejścia / min. /
@@ -91,6 +91,25 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     („nazwa + N zmian”, gdy zmodyfikowany). Porównanie z setupem z innej sesji albo zapisanym
     plikiem (różnice podświetlone, „tylko różnice”). Do starych nagrań: „Przypisz setup z
     pliku…”. Na wierszu toru: Twoje sesje + setup z najlepszego okrążenia,
+  - **Inżynier setupu** (zakładka „Setup engineer”) — sesje z danymi podwozia na torze, pogrupowane
+    po setupie z najlepszego okrążenia. Dla wybranego setupu: balans (poślizg przód − tył) w siatce
+    zakręty wolne / średnie / szybkie × wejście / środek / wyjście, styl jazdy (trail braking, gaz
+    w zakręcie, praca TC), propozycje zmian po 1 kliku (stabilizatory, balans hamulców, dyfer, rake,
+    skrzydło, TC) z uzasadnieniem i informacją, czy CDA Safe→Aggressive idzie w tę samą stronę, plus
+    uwagi o oponach / prześwicie. Dwuklik włącza/wyłącza zmianę, „Save new setup” zapisuje kopię
+    oryginalnego pliku z Settings jako `ENGn <nazwa>.svm`. Tabela historii na dole = porównanie
+    przed / po. Online LMU zeruje naciski i grip opon, więc balans liczony jest z kątów poślizgu;
+    setup sesji online jest brany z wbudowanej telemetrii gry (Import z gry).
+    Sesje z gry (`*_game`) też wchodzą do analizy: plik gry nie ma kątów poślizgu, więc balans
+    jest liczony z kierownicy (skręt kół − L·a_boczne/v²), skalibrowany na nagraniach aplikacji tego
+    samego auta (`analysis/_steer_calib.json`; LMP2 na Sebring: r = 0,86). Uwaga: w telemetrii LMU
+    „G Force Long” to przeciążenie boczne, a „G Force Lat” wzdłużne; dystans na okrążeniu liczony jest
+    z prędkości od zdarzenia okrążenia.
+  - **Wersje na deszcz** („Rain versions…” w zakładce Setup engineer) — z suchego setupu robi
+    `DAMP <nazwa>.svm` (mokro / przesychający tor: skrzydło +1, TC +1, mniejsze ciśnienie hamowania,
+    przymknięte kanały hamulców) i `WET <nazwa>.svm` (pełny deszcz: dodatkowo miękkie stabilizatory,
+    sprężyny i odbicie, wyższe zawieszenie, więcej preloadu, mniej blokady dyfra). Opony Wet wybierasz
+    w garażu; ciśnienie na gorąco na deszczówkach ok. 29,5–30,5 psi (Coach Dave Academy, LMP2).
   - **Prowadzenie** — z pliku `*.chassis.csv.gz` (podwozie Twojego auta, 100 Hz: naciski kół,
     ugięcie zawieszenia, prześwit, kąty poślizgu opon, temperatury, przeciążenia). Na każdym
     zakręcie (wykrywanym z krzywizny toru) osobno wejście / środek / wyjście: balans = poślizg
@@ -108,13 +127,38 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     pokazuje też, ile L/okr. zakłada gra i o ile się myli. „Zapisz setup z tym paliwem” tworzy
     kopię wybranego setupu z ustawionym paliwem (LMP2/LMP3: `FuelSetting`, litry = indeks + 5;
     Hypercar/GT3: `VirtualEnergySetting` w %) w `Settings/<tor>` — w grze: Garaż → Setup → Load,
+  - Grupa **Wyścig** — na wyścigi z tankowaniem:
+    *Plan wyścigu*: liczba postojów, okrążenie i okno każdego z nich, ile dolać, kiedy zmienić opony i kto
+    jedzie. Porównuje strategie po łącznym czasie wyścigu (ze zmianą opon i bez, a także o jeden postój mniej
+    przy oszczędzaniu paliwa). Tempo, zużycie, strata na alei, tempo tankowania i czas zmiany opon pochodzą
+    z Twoich nagrań (szare). Czego jeszcze nie zmierzono, jest założeniem (pomarańczowe), dopóki nie nagrasz
+    postoju albo nie wpiszesz własnej liczby. Kierowca może mieć własne tempo i zużycie: `Anna, Jan 1:46.5 5.1`.
+    *Postoje*: każdy Twój postój na tym torze tym autem z podziałem na stanie, tankowanie, opony i stratę na
+    alei oraz postoje wszystkich aut w sesji.
+    *Oszczędzanie paliwa*: w których zakrętach oszczędzasz najwięcej paliwa najmniejszym kosztem czasu,
+    z porównania Twoich oszczędnych i paliwożernych okrążeń.
+    „czytaj czas postoju i pogodę z gry” (domyślnie wyłączone) pyta działającą na tym komputerze grę
+    (`127.0.0.1:6397`) o czas postoju, prognozę deszczu i zapas opon. Tylko odczyt. Ten interfejs jest
+    nieoficjalny i może się zmienić po aktualizacji gry,
   - **VR: inżynier głosowy + Panel VR** — podczas nagrywania rejestrator wysyła po każdym
     Twoim okrążeniu zdarzenie `[LAP]`. Przełącznik „inżynier głosowy” czyta: czas okrążenia,
-    różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu na czas — ile
-    brakuje do mety i ile oszczędzać na okrążenie. Głos: Windows (System.Speech); polski, jeśli
+    różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu — ile zostało postojów,
+    kiedy otwiera się okno, kiedy zjechać, ile dolać, ile oszczędzać na okrążenie, żeby ominąć postój,
+    i które miejsce w klasie zajmiesz po postoju. Głos: Windows (System.Speech); polski, jeśli
     zainstalowany (Ustawienia → Czas i język → Mowa → Dodaj głosy → Polski), inaczej angielski.
-    „Panel VR” = czarne okno z dużymi wartościami do podpięcia w goglach przez OpenKneeboard
-    (karta „Window capture” → okno „LMU Panel VR”),
+    „Panele VR” → „Panel strategii” = czarne okno z dużymi wartościami z tych samych zdarzeń, okno „LMU VR Panel”,
+  - **Panele VR: telemetria na żywo w goglach** (`vr_panel.py`, bez nagrywania i bez drugiej aplikacji).
+    Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
+    hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie), *LMU VR Delta* (do wybranego
+    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. Przycisk
+    „Pokaż panele w OpenKneeboard” dodaje je do gogli i wyłącza tam okna TinyPedala („Cofnij” przywraca
+    poprzednie ustawienia); okien nie minimalizuj. „Pokaż na przykładowych danych” pomaga je ustawić.
+    **Diody** używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne auta są policzone
+    z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z moich nagrań” liczy
+    auta, którymi jeździsz.
+    **Najszybsze okrążenia**: historia dla toru i klasy oraz okrążenie do delty. Wczytasz swoje okrążenie,
+    okrążenie dowolnego kierowcy z nagrania, plik `.tplap` albo okrążenia z TinyPedal; Twoje szybsze samo
+    zastąpi wczytane,
   - **Porównanie linii w zakręcie** — po przybliżeniu mapa w ciemnym stylu: Twoja linia
     kolorowana hamulec / toczenie / pełny gaz, rywal biała przerywana, znaczniki ▲ hamowanie,
     ● szczyt (min. prędkość), ● pełny gaz z opisem różnic, auta przy kursorze,
@@ -224,6 +268,7 @@ na torze to robią.
 - **Na żywo w online**: 9–40 aut; rywale `ctrl=2` mają realne, zmienne
   `gaz/hamulec` (potwierdzone probe'em i nagraniami quali/wyścigu na Paul Ricard).
 - Demo bez gry: `make_demo.py` + `analyze.py` (dane syntetyczne, oznaczone w raporcie).
+  `make_demo.py --race --laps 28` dodaje wyścig z postojami.
 - Aplikacja offline (`lmu_app.py`) i analiza po torze (`track_analysis.py`) działają.
 
 **Do potwierdzenia**
@@ -246,7 +291,8 @@ na torze to robią.
 
 ## 2. Wymagania
 
-- Windows + Python 3.11+ (wystarczy czysty stdlib — **żadnych `pip install`**).
+- Windows + Python 3.11+ (wystarczy standardowa biblioteka).
+- Opcjonalnie: `pip install pillow` — wygładzone (antyaliasing) wykresy i mapy; bez niego aplikacja rysuje jak dotąd.
 - LMU zainstalowane i uruchamiane **bez** działającej atrapy `lmu-spoof`.
 - W LMU: `Settings → Gameplay → Enable external plugins` = włączone
   (u Ciebie w `Settings.JSON` jest już `true`).
@@ -381,7 +427,13 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
 | `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + ekrany grupy „Laps” |
 | `lmu_i18n.py`, `lmu_i18n_pl.py` | polski interfejs: tłumaczenie przy wyświetlaniu i słownik |
-| `lmu_nav.py` | cztery grupy i ich ekrany |
+| `lmu_strategy.py`, `lmu_strategy_ui.py` | plan wyścigu, postoje, oszczędzanie paliwa, strategia na żywo + ekrany grupy „Wyścig” |
+| `vr_panel.py`, `lmu_live.py` | panele VR na żywo (osobny proces) i liczby, które pokazują |
+| `lmu_vr_ui.py`, `lmu_refs.py` | okno „Panele VR”; najszybsze okrążenia, historia i okrążenie do delty (`best_laps/`) |
+| `lmu_shift.py` | najlepsze obroty zmiany biegu dla auta: opublikowane, policzone z nagrań albo oszacowane |
+| `lmu_gameapi.py` | pytania do działającej gry (tylko odczyt): czas postoju, pogoda, zapas opon |
+| `lmu_work.py` | czyta nagrania w osobnych procesach o niskim priorytecie, żeby okno działało płynnie |
+| `lmu_nav.py` | pięć grup i ich ekrany |
 | `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
 | `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
 | `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |
@@ -502,6 +554,54 @@ Uwagi:
   nie dopasuje okrążenia do toru i klasy.
 - Wymaga TinyPedal z gałęzią `feature/best-lap-telemetry` (Best Lap Manager).
 
+## 10b. Co-pilot hamowania (głosowe punkty hamowania)
+
+Przycisk **Brake co-pilot** w pasku nagrywania. Wybierz tor (albo *auto — follow the game*),
+kliknij **Start co-pilot** i jedź: przed każdą strefą hamowania usłyszysz, gdzie hamować —
+na podstawie najszybszego ważnego okrążenia z nagrań na tym torze (albo Twojego najlepszego).
+
+- Komunikat = siła + tablica co 50 m + poprawka: `hard one fifty` (hamuj na 150),
+  `light one fifty late` (~140 m), `medium two hundred early` (~210–220 m). Krótki beep
+  oznacza dokładny punkt hamowania.
+- Odległość liczona od punktu hamowania do apeksu zakrętu w okrążeniu referencyjnym. Jeśli
+  nie zgadza się z tablicami na danym torze, ustaw **Board offset**.
+- Wszystko jest przygotowane przed jazdą (punkty, frazy, głos wyrenderowany raz do WAV,
+  cache w `copilot_audio/`). W trakcie jazdy co-pilot tylko czyta dystans i prędkość
+  z `LMU_Data` i odtwarza gotowy dźwięk *(długość komunikatu + margines)* przed punktem.
+- Siła z maksimum pedału, gdy okrążenie ma gęste dane (Twoje, import z gry); dla rywali
+  online (~5 Hz) z maksymalnego opóźnienia.
+- Okrążenia nieważne (limity toru) nigdy nie są referencją.
+- Domyślnie głos angielski; po zainstalowaniu polskiego głosu (pl-PL) w Windows komunikaty
+  przełączą się na polski (`mocno 150`, `lekko 150 późno`).
+- **Preview lap (sound)** odtwarza komunikaty okrążenia referencyjnego bez gry.
+
+## 10c. Brake assist — hamuj jak referencja (tylko trening offline)
+
+Przycisk **Brake assist** w pasku nagrywania. Auto hamuje jak okrążenie referencyjne w
+wybranych strefach, żeby poczuć zachowanie auta i kierownicy w zakręcie bez 40 prób.
+Ty kierujesz.
+
+- Wymaga **vJoy** (sterownik wirtualnego kontrolera, instalujesz sam):
+  [BrunnerInnovation vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases).
+- Referencja = okrążenie z prawdziwym śladem pedału: Twoje okrążenia i import z gry.
+  Pedały rywali online są za rzadkie (~5 Hz). Wybierz tę samą klasę auta.
+- **Dodaj do mojego pedału (zalecane):** LMU → Sterowanie → Hamulec: Twój pedał zostaje
+  głównym przypisaniem, oś vJoy dodajesz jako *alternatywny* hamulec (przy przypisywaniu
+  użyj **Test pulse**). Pedał działa zawsze, asystent tylko dokłada.
+- **Merge:** jeśli LMU ignoruje alternatywne przypisanie — hamulec tylko na vJoy i
+  **Detect my brake pedal**; aplikacja wysyła max(Twój pedał, asystent). Bez uruchomionej
+  aplikacji hamulec wtedy nie działa.
+- Wybór stref (H1…Hn), siła (%), wyprzedzenie (ms). **Check what it would send** pokazuje
+  hamowanie w strefach bez gry.
+- Bezpieczeństwo: wyłączony w sesjach online, w pit lane, w replayu, poniżej 36 km/h i gdy
+  gra przestaje wysyłać dane; po zatrzymaniu oś wraca do 0.
+
+## 10d. Statystyki i miejsce na dysku (zakładka Stats)
+
+Zakładka **Stats** (obok **Sessions**) czyta pliki wyników gry (`UserData\Log\Results`) i pokazuje wyścigi: miejsca w klasie, start → meta, strata najlepszego okrążenia do najszybszego w klasie, sektory, kontakty, kary, rekordy okrążeń per konfiguracja toru i klasa (filtry: tryb, klasa, tor). Pierwsze wczytanie trwa kilka sekund, potem działa z pamięci `analysis/_stats_cache.json`.
+
+Podzakładka **Disk space** pokazuje, ile zajmuje telemetria w folderze aplikacji i w folderze gry, a **Review & remove…** przenosi do Kosza (z potwierdzeniem): pliki `.duckdb` gry już zaimportowane, pliki `.duckdb` bez pełnego okrążenia oraz surowe nagrania aplikacji z gotową analizą (analiza zostaje, sesja jest w bibliotece jako „analysis only”). Pliki zmienione w ostatnich 15 min i z aktywnym `.wal` są pomijane.
+
 ## 11. Fair play / bezpieczeństwo
 
 - Narzędzie **tylko czyta** oficjalną pamięć współdzieloną LMU. Nie wstrzykuje kodu,
@@ -527,3 +627,14 @@ start analysis_demo\report.html
 
 Demo jest **syntetyczne** — raport ma żółty banner „DANE SYNTETYCZNE”.
 Służy do sprawdzenia wykresów, tabel i delty bez uruchamiania LMU.
+
+## Testy
+
+```powershell
+python -m unittest discover -s tests -p "test_core.py" -v   # ~10 s, dane syntetyczne, bez gry
+python -m unittest tests.test_real_data -v                  # kilka minut, Twoje nagrania + GUI
+```
+
+`test_core` uruchamia się też na GitHubie (Actions) przy każdym pushu i PR.
+`test_real_data` potrzebuje `records/` i sam się pomija, gdy ich nie ma; nagrania tylko czyta,
+a po teście GUI przywraca `lmu_app_settings.json`.

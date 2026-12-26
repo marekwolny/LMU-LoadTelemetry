@@ -1,4 +1,4 @@
-"""Wyglad w stylu iOS dla ttk (bez dodatkowych bibliotek).
+"""Wyglad aplikacji dla ttk (bez dodatkowych bibliotek): ciemny motyw "pro" albo jasny.
 
 Tk nie umie zaokraglonych rogow, wiec ksztalty (karty, kapsulowe przyciski, pola,
 przelaczniki, zakladki-segmenty, suwaki) sa generowane jako PNG z kanalem alfa
@@ -18,7 +18,6 @@ from tkinter import ttk
 import lmu_paths
 
 
-
 def saved(key, default, allowed):
     """Ustawienie potrzebne, zanim powstanie okno (motyw, jezyk)."""
     try:
@@ -28,33 +27,70 @@ def saved(key, default, allowed):
     return v if v in allowed else default
 
 
+# ---------------------------------------------------------------- palety
+# "dark" (domyslny, styl narzedzi telemetrycznych) albo "light" (stary, jasny).
+# Wybor: klucz "theme" w lmu_app_settings.json (przycisk w naglowku otwiera okno od nowa).
+PALETTES = {
+    "dark": dict(
+        BG="#0d1015", CARD="#151920", RAISED="#1d222b", HOVER="#262c37", LINE="#2a303b",
+        GRID="#222833", TEXT="#e7eaf0", MUTED="#8b93a3", AXIS="#5e6676",
+        ACCENT="#3d9bff", ON_ACCENT="#ffffff", GREEN="#3ddc84", RED="#ff4d4f",
+        ORANGE="#ffa53d", PURPLE="#b57bff", DARK="#2b313c",
+        GAIN="#3ddc84", LOSS="#ff5a5a", WARN="#ffa53d", ERR="#ff5a5a", OK="#3ddc84",
+        DRIVERS=["#3d9bff", "#ff5c5c", "#3ddc84", "#c084fc", "#ffa53d",
+                 "#22d3ee", "#f472b6", "#a1a8b5", "#d6a77a", "#818cf8"],
+        INK="#f2f4f8",        # linie "czarne" na wykresach (kursor, optimum)
+        SURFACE="#151920",    # tlo wykresow
+        ME="#2b2613", GROUP="#1a1f27", DIFF="#2c2614", ERR_BG="#3a1b1e",
+        WARN_BG="#2e2716", WARN_FG="#ffcf7a", US_BG="#33241a", OS_BG="#172840",
+        SERIES=["#3d9bff", "#ff7a45", "#3ddc84", "#ffc53d", "#f472b6", "#22d3ee",
+                "#a78bfa", "#ff5a5a"],
+    ),
+    "light": dict(
+        BG="#f2f2f7", CARD="#ffffff", RAISED="#e3e3e8", HOVER="#d8d8de", LINE="#e5e5ea",
+        GRID="#ececf0", TEXT="#1c1c1e", MUTED="#6e6e73", AXIS="#8e8e93",
+        ACCENT="#007aff", ON_ACCENT="#ffffff", GREEN="#34c759", RED="#ff3b30",
+        ORANGE="#ff9500", PURPLE="#af52de", DARK="#1c1c1e",
+        GAIN="#248a3d", LOSS="#e0291e", WARN="#c93400", ERR="#d70015", OK="#248a3d",
+        DRIVERS=["#007aff", "#ff3b30", "#28b14c", "#af52de", "#ff9500",
+                 "#0fa5c2", "#d63a9e", "#8e8e93", "#a2845e", "#5856d6"],
+        INK="#1c1c1e",
+        SURFACE="#fcfcfb",
+        ME="#fff5d6", GROUP="#f7f7fa", DIFF="#fff1d6", ERR_BG="#ffe5e3",
+        WARN_BG="#fff4d6", WARN_FG="#5c4400", US_BG="#fff0e0", OS_BG="#e6f0ff",
+        SERIES=["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300",
+                "#6250d6", "#e34948"],
+    ),
+}
+
 # Kolory sa stale przez caly czas dzialania programu: zmiana motywu uruchamia okno od nowa.
-IS_DARK = saved("theme", "light", ("light", "dark")) == "dark"
+MODE = saved("theme", "dark", ("light", "dark"))
+IS_DARK = MODE == "dark"
 
 # jasny kolor -> jego odpowiednik w ciemnym motywie
 _DARK = {
     # tla
-    "#f2f2f7": "#17171a", "#ffffff": "#222226", "#f7f7fa": "#2a2a2f", "#f5f5f8": "#2e2e33",
-    "#e3e3e8": "#38383e", "#dcdce2": "#4a4a50", "#dfdfe5": "#3a3a40", "#efeff4": "#303036",
+    "#f2f2f7": "#0d1015", "#ffffff": "#151920", "#f7f7fa": "#1a1f27", "#f5f5f8": "#1d222b",
+    "#e3e3e8": "#1d222b", "#dcdce2": "#262c37", "#dfdfe5": "#262d38", "#efeff4": "#1d222b",
     # linie, siatki, suwaki
-    "#e5e5ea": "#3a3a40", "#ececf0": "#34343a", "#c7c7cc": "#55555c", "#aeaeb2": "#76767d",
-    "#a39bb8": "#7d7596", "#e9e3ec": "#2f2b34", "#d8d2e0": "#3f3a49", "#636366": "#98989f",
+    "#e5e5ea": "#2a303b", "#ececf0": "#222833", "#c7c7cc": "#39414f", "#aeaeb2": "#5e6676",
+    "#a39bb8": "#6c5590", "#e9e3ec": "#1f242d", "#d8d2e0": "#303743", "#636366": "#8b93a3",
     # teksty i stany
-    "#1c1c1e": "#f2f2f7", "#6e6e73": "#a6a6ad", "#007aff": "#4da3ff", "#3a3a3c": "#5e5e65",
-    "#248a3d": "#40d167", "#1a6e30": "#a9efbd", "#c93400": "#ff9f5a", "#c25e00": "#ffab5c",
-    "#d70015": "#ff6961", "#e0291e": "#ff6b61", "#c4170c": "#ffb4ae",
+    "#1c1c1e": "#e7eaf0", "#6e6e73": "#8b93a3", "#007aff": "#3d9bff", "#3a3a3c": "#39414f",
+    "#248a3d": "#3ddc84", "#1a6e30": "#a9f2c9", "#c93400": "#ffa53d", "#c25e00": "#ffa53d",
+    "#d70015": "#ff5a5a", "#e0291e": "#ff5a5a", "#c4170c": "#ffb4ae",
     # wiersze tabel i kafelki
-    "#fff5d6": "#453b1c", "#dcebff": "#1f3f66", "#ffe5e3": "#4a2523", "#fff1d6": "#463617",
-    "#fff0e0": "#45301b", "#e6f0ff": "#1d3450", "#c9efd3": "#244d30", "#ffb3ad": "#7a2f2a",
-    "#ffefee": "#3a2221", "#ff9b94": "#7d2f29", "#eaf8ee": "#1d3023", "#8ddca5": "#2c6a3e",
-    "#bdeac9": "#2a5a38", "#ffc9c5": "#6b2f2b", "#9ccaff": "#2f629a",
+    "#fff5d6": "#2b2613", "#dcebff": "#20405f", "#ffe5e3": "#3a1b1e", "#fff1d6": "#2c2614",
+    "#fff0e0": "#33241a", "#e6f0ff": "#172840", "#c9efd3": "#1b4a31", "#ffb3ad": "#7a2f2a",
+    "#ffefee": "#2c1d22", "#ff9b94": "#7d2f29", "#eaf8ee": "#182a24", "#8ddca5": "#23704a",
+    "#bdeac9": "#1f5139", "#ffc9c5": "#5b2a2e", "#9ccaff": "#23476d",
     # tla wykresow
-    "#f7f5fc": "#242230", "#f3f7fe": "#1f2530", "#f2fbf4": "#1e2822", "#fef4f3": "#2c2122",
-    "#f7f7f9": "#25252a", "#eef5ea": "#222a20",
+    "#f7f5fc": "#1b1c28", "#f3f7fe": "#161e28", "#f2fbf4": "#162024", "#fef4f3": "#1d1b22",
+    "#f7f7f9": "#191d25", "#eef5ea": "#161f23",
     # serie wykresow
-    "#ff3b30": "#ff5c52", "#28b14c": "#35c75c", "#af52de": "#c581ee", "#ff9500": "#ffa726",
-    "#0fa5c2": "#33bfdb", "#d63a9e": "#ea62b7", "#8e8e93": "#a5a5ab", "#a2845e": "#c5a57d",
-    "#5856d6": "#8b89ff", "#34c759": "#30d158",
+    "#ff3b30": "#ff4d4f", "#28b14c": "#3ddc84", "#af52de": "#c084fc", "#ff9500": "#ffa53d",
+    "#0fa5c2": "#22d3ee", "#d63a9e": "#f472b6", "#8e8e93": "#8b93a3", "#a2845e": "#d6a77a",
+    "#5856d6": "#818cf8", "#34c759": "#3ddc84",
 }
 
 
@@ -63,19 +99,28 @@ def tone(light):
     return _DARK.get(light, light) if IS_DARK else light
 
 
-# kolory systemowe iOS
-BG = tone("#f2f2f7")       # systemGroupedBackground
-CARD = tone("#ffffff")
-TEXT = tone("#1c1c1e")
-MUTED = tone("#6e6e73")
-LINE = tone("#e5e5ea")
-FILL = tone("#e3e3e8")     # pola / przyciski szare
-ACCENT = tone("#007aff")
-GREEN = tone("#34c759")
-RED = "#ff3b30"
-ORANGE = "#ff9500"
-DARK = "#55555c" if IS_DARK else "#1c1c1e"
-ON = "#0a6fe0" if IS_DARK else ACCENT       # tlo pod bialym tekstem
+globals().update(PALETTES[MODE])     # BG, CARD, TEXT, MUTED, LINE, ACCENT, GREEN, RED, ...
+FILL = RAISED              # pola / przyciski szare
+ON = "#1f7ae0" if IS_DARK else ACCENT       # tlo pod bialym tekstem
+
+# czcionki: tresc + "wyscigowa" (DIN-podobna) do naglowkow, czasow i liczb
+FONT = "Segoe UI Variable Text"
+HEAD = "Bahnschrift"
+MONO = "Cascadia Mono"
+
+
+def mix(a, b, f):
+    """Kolor posredni: f=0 -> a, f=1 -> b."""
+    ra, ga, ba = _rgb(a)
+    rb, gb, bb = _rgb(b)
+    return "#%02x%02x%02x" % (round(ra + (rb - ra) * f), round(ga + (gb - ga) * f),
+                              round(ba + (bb - ba) * f))
+
+
+def tint(col, f=0.16, base=None):
+    """Delikatne tlo w kolorze `col` (na karcie albo na `base`)."""
+    return mix(base or CARD, col, f)
+
 
 _keep: list = []        # referencje do obrazkow (inaczej Tk je zwolni)
 
@@ -133,10 +178,11 @@ def _pixel(layers, x, y):
     return bytes((int(r + .5), int(g + .5), int(b + .5), int(a * 255 + .5)))
 
 
-def image(w, h, layers, margin=None):
+def image(w, h, layers, margin=None, mirror=False, flip=False):
     """layers: lista (sdf(x, y) -> float, kolor, alfa, miekkosc) od spodu do gory.
     margin: ksztalt jest staly dalej niz `margin` px od krawedzi - liczymy tylko brzegi,
-    a srodek powielamy (duze obrazki generuja sie wtedy w milisekundach)."""
+    a srodek powielamy (duze obrazki generuja sie wtedy w milisekundach).
+    mirror / flip: prawa strona / dol to odbicie lewej / gory - liczymy je raz."""
     m = margin
     cols = m is not None and 2 * m + 1 < w      # srodkowe kolumny takie same
     rows = m is not None and 2 * m + 1 < h      # srodkowe wiersze takie same
@@ -144,13 +190,16 @@ def image(w, h, layers, margin=None):
     def row(y):
         if not cols:
             return b"".join(_pixel(layers, x, y) for x in range(w))
-        return (b"".join(_pixel(layers, x, y) for x in range(m))
-                + _pixel(layers, m, y) * (w - 2 * m)
-                + b"".join(_pixel(layers, x, y) for x in range(w - m, w)))
+        left = [_pixel(layers, x, y) for x in range(m)]
+        right = left[::-1] if mirror else [_pixel(layers, x, y) for x in range(w - m, w)]
+        return b"".join(left) + _pixel(layers, m, y) * (w - 2 * m) + b"".join(right)
 
     if rows:
-        px = b"".join([row(y) for y in range(m)] + [row(m)] * (h - 2 * m)
-                      + [row(y) for y in range(h - m, h)])
+        top = [row(y) for y in range(m)]
+        px = b"".join(top + [row(m)] * (h - 2 * m) + (top[::-1] if flip else [row(y) for y in range(h - m, h)]))
+    elif flip:
+        top = [row(y) for y in range((h + 1) // 2)]
+        px = b"".join(top + top[:h // 2][::-1])
     else:
         px = b"".join(row(y) for y in range(h))
     img = tk.PhotoImage(data=base64.b64encode(_png(w, h, px)), format="png")
@@ -169,32 +218,73 @@ def rounded(w, h, r, fill, alpha=1.0, border=None, shadow=0, pad=0):
                        fill, alpha, 0))
     else:
         layers.append((lambda x, y: _sdf_box(x, y, x0, y0, x1, y1, r), fill, alpha, 0))
-    return image(w, h, layers, margin=r + pad + 3)
+    return image(w, h, layers, margin=r + pad + 3, mirror=True, flip=not shadow)
 
 
-def switch(on):
-    w, h = 44, 26
-    track = GREEN if on else tone("#dcdce2" if IS_DARK else "#e3e3e8")
-    kx = w - 13 if on else 13
-    return image(w + 7, h, [            # 7 px odstepu od podpisu
-        (lambda x, y: _sdf_box(x, y, 1, 1, w - 1, h - 1, 12), track, 1.0, 0),
-        (lambda x, y: math.hypot(x - kx, y - 13.8) - 10.5, "#000000", 0.18, 3),
-        (lambda x, y: math.hypot(x - kx, y - 13) - 10.5, "#ffffff", 1.0, 0),
+def switch(on, k=1.0):
+    w, h, r = round(40 * k), round(24 * k), 12 * k
+    track = (ACCENT if IS_DARK else GREEN) if on else tone("#dcdce2" if IS_DARK else "#e3e3e8")
+    kx = w - r if on else r
+    return image(w + round(7 * k), h, [            # odstep od podpisu
+        (lambda x, y: _sdf_box(x, y, 1, 1, w - 1, h - 1, r - 1), track, 1.0, 0),
+        (lambda x, y: math.hypot(x - kx, y - r - 0.8 * k) - r * 0.8, "#000000", 0.18, 3),
+        (lambda x, y: math.hypot(x - kx, y - r) - r * 0.8, "#ffffff", 1.0, 0),
     ])
 
 
-def _button(style, name, fill, fg, font, padding, r=12, h=26):
+def stroke(w, h, pts, color, width):
+    """Lamana o okraglych koncach (strzalki, ptaszek) na przezroczystym tle."""
+    def sdf(x, y):
+        best = 1e9
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+            best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
+        return best - width / 2
+    return [(sdf, color, 1.0, 0)]
+
+
+def chevron(k, way, color, w=12, h=12, size=3.6):
+    """Strzalka "v" (down), "^" (up) albo ">" (right) w obrazku w x h (przed skalowaniem)."""
+    w, h, s = round(w * k), round(h * k), size * k
+    cx, cy = w / 2, h / 2
+    pts = {"down": [(-s, -s / 2), (0, s / 2), (s, -s / 2)], "up": [(-s, s / 2), (0, -s / 2), (s, s / 2)],
+           "right": [(-s / 2, -s), (s / 2, 0), (-s / 2, s)]}[way]
+    return image(w, h, stroke(w, h, [(cx + x, cy + y) for x, y in pts], color, 1.7 * k))
+
+
+_marks: dict = {}
+
+
+def mark(color, on, k=1.0):
+    """Kwadracik w kolorze kierowcy: pelny z ptaszkiem = na wykresie, sam obrys = ukryty."""
+    if (color, on) not in _marks:
+        n = round(16 * k)
+        layers = [(lambda x, y: _sdf_box(x, y, 0.5, 0.5, n - 0.5, n - 0.5, 4.5 * k), color, 1.0, 0)]
+        if on:
+            layers += stroke(n, n, [(n * a, n * b) for a, b in ((0.27, 0.52), (0.44, 0.69), (0.74, 0.34))],
+                             "#ffffff", 1.8 * k)
+        else:
+            t = 1.6 * k
+            layers.append((lambda x, y: _sdf_box(x, y, 0.5 + t, 0.5 + t, n - 0.5 - t, n - 0.5 - t, 4.5 * k - t),
+                           CARD, 1.0, 0))
+        _marks[color, on] = image(n, n, layers)
+    return _marks[color, on]
+
+
+def _button(style, name, fill, fg, font, padding, r=6, h=26, border=None):
     W = 320   # ttk kafelkuje srodek obrazka - szeroki obrazek = malo kafelkow = szybko
+    h0, h = h, 3 * h            # ttk powiela srodek: wysoki obrazek = bez widocznych szwow
     imgs = {
-        "": rounded(W, h, r, fill),
-        "active": rounded(W, h, r, shade(fill, 0.08 if IS_DARK else -0.07 if fill != FILL else -0.05)),
-        "pressed": rounded(W, h, r, shade(fill, 0.16 if IS_DARK else -0.16 if fill != FILL else -0.10)),
-        "disabled": rounded(W, h, r, fill, alpha=0.35),
+        "": rounded(W, h, r, fill, border=border),
+        "active": rounded(W, h, r, shade(fill, 0.08 if IS_DARK else -0.07 if fill != FILL else -0.05), border=border),
+        "pressed": rounded(W, h, r, shade(fill, 0.16 if IS_DARK else -0.16 if fill != FILL else -0.10), border=border),
+        "disabled": rounded(W, h, r, fill, alpha=0.35, border=border),
     }
     el = f"{name}.ios"
     style.element_create(el, "image", imgs[""], ("disabled", imgs["disabled"]),
                          ("pressed", imgs["pressed"]), ("active", imgs["active"]),
-                         border=r, padding=0, width=2 * r + 4, height=h, sticky="nsew")
+                         border=r, padding=0, width=2 * r + 4, height=h0, sticky="nsew")
     style.layout(name, [(el, {"sticky": "nswe", "children": [
         ("Button.padding", {"sticky": "nswe", "children": [
             ("Button.label", {"sticky": "nswe"})]})]})])
@@ -202,9 +292,36 @@ def _button(style, name, fill, fg, font, padding, r=12, h=26):
     style.map(name, background=[("disabled", BG)], foreground=[("disabled", shade(fg, -0.4 if IS_DARK else 0.45) if fg != "#ffffff" else "#ffffff")])
 
 
+def _on_card(w):
+    try:
+        p = w.nametowidget(w.winfo_parent())
+        bg = p.cget("background") if not isinstance(p, ttk.Widget) else (
+            CARD if str(p.cget("style")) in ("Card.TFrame", "White.TFrame") else BG)
+    except (KeyError, tk.TclError):
+        return False
+    return str(bg) == CARD
+
+
+def _shown(e):
+    """Widget pojawia sie na ekranie: rogi przycisku i pola maja kolor tego, na czym leza."""
+    w = e.widget
+    if not isinstance(w, tk.Misc):
+        return
+    if w.winfo_class() == "Treeview":       # naglowek nad swoja kolumna, a nie zawsze na srodku
+        for c in ("#0", *w["columns"]):
+            w.heading(c, anchor=str(w.column(c, "anchor")))
+        return
+    name = str(w.cget("style")) or w.winfo_class()
+    if not name.startswith("Card.") and _on_card(w):
+        w.configure(style="Card." + name)
+
+
 def apply(root, font):
     """Ustawia caly motyw. `font` = rodzina czcionki."""
     style = ttk.Style(root)
+    k = scale(root)
+    for cls in ("TButton", "TCombobox", "TEntry", "TSpinbox", "Treeview"):
+        root.bind_class(cls, "<Map>", _shown, add="+")
     try:
         style.theme_use("clam")
     except tk.TclError:
@@ -212,8 +329,26 @@ def apply(root, font):
     base = (font, 10)
     semi = (font, 10, "bold")
     root.option_add("*Font", base)
+    # domyslne kolory dla zwyklych widgetow tk (gdy kod nie poda wlasnych)
+    for cls in ("Frame", "Label", "Canvas", "Toplevel", "Message"):
+        root.option_add(f"*{cls}.background", BG)
+    root.option_add("*Label.foreground", TEXT)
+    root.option_add("*Message.foreground", TEXT)
+    root.option_add("*Text.background", CARD)
+    root.option_add("*Text.foreground", TEXT)
+    root.option_add("*Text.highlightThickness", 0)
+    root.option_add("*Text.insertBackground", TEXT)
+    root.option_add("*Text.selectBackground", mix(CARD, ACCENT, 0.45))
+    root.option_add("*Text.selectForeground", TEXT)
+    root.option_add("*Text.inactiveSelectBackground", mix(CARD, ACCENT, 0.3))
+    root.option_add("*Listbox.background", RAISED)
+    root.option_add("*Listbox.foreground", TEXT)
+    root.option_add("*Entry.background", RAISED)
+    root.option_add("*Entry.foreground", TEXT)
+    root.option_add("*Entry.insertBackground", TEXT)
     root.option_add("*TCombobox*Listbox.font", base)
     root.option_add("*TCombobox*Listbox.background", CARD)
+    root.option_add("*TCombobox*Listbox.foreground", TEXT)
     root.option_add("*TCombobox*Listbox.selectBackground", ON)
     root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
     root.option_add("*TCombobox*Listbox.borderWidth", 0)
@@ -224,32 +359,51 @@ def apply(root, font):
     root.option_add("*Menu.activeForeground", "#ffffff")
     root.option_add("*Menu.relief", "flat")
     root.configure(background=BG)
+    root.bind_class("Toplevel", "<Map>", lambda e: title_bar(e.widget), add="+")
     # po wyborze z listy ttk zostawia tekst zaznaczony (wyglada na wyszarzony) - czyscimy
     root.bind_class("TCombobox", "<<ComboboxSelected>>",
                     lambda e: e.widget.selection_clear(), add="+")
 
     style.configure(".", font=base, background=BG, foreground=TEXT, bordercolor=LINE,
                     lightcolor=BG, darkcolor=BG, troughcolor=BG, focuscolor=ACCENT,
-                    selectbackground=ON, selectforeground="#ffffff")
+                    selectbackground=ON, selectforeground="#ffffff",
+                    fieldbackground=RAISED, insertcolor=TEXT)
     style.configure("TFrame", background=BG)
     style.configure("White.TFrame", background=CARD)
     style.configure("TLabel", background=BG, foreground=TEXT)
     style.configure("Muted.TLabel", foreground=MUTED)
     style.configure("WMuted.TLabel", background=CARD, foreground=MUTED)
 
+    style.configure("TLabelframe", background=CARD, bordercolor=LINE, lightcolor=CARD,
+                    darkcolor=CARD)
+    style.configure("TLabelframe.Label", background=CARD, foreground=MUTED, font=semi)
+    style.configure("TRadiobutton", background=BG, foreground=TEXT, indicatorbackground=RAISED,
+                    indicatorforeground=ACCENT, bordercolor=LINE, lightcolor=RAISED,
+                    darkcolor=RAISED, focuscolor=BG)
+    style.map("TRadiobutton", background=[("active", BG)],
+              indicatorbackground=[("selected", RAISED), ("active", HOVER)])
+    style.configure("TSeparator", background=LINE)
+
     # karta: biala, zaokraglona, z delikatnym cieniem
-    card = rounded(640, 640, 14, CARD, shadow=0.10, pad=4)
-    style.element_create("Card.ios", "image", card, border=18, padding=0, width=40, height=40, sticky="nsew")
+    card = (rounded(640, 640, 8, CARD, border=LINE) if IS_DARK else rounded(640, 640, 12, CARD, shadow=0.10, pad=4))
+    b = 10 if IS_DARK else 16
+    style.element_create("Card.ios", "image", card, border=b, padding=0, width=2 * b + 4, height=2 * b + 4,
+                         sticky="nsew")
     style.layout("Card.TFrame", [("Card.ios", {"sticky": "nswe"})])
     style.configure("Card.TFrame", background=BG)
 
     # przyciski-kapsuly
-    _button(style, "TButton", FILL, ACCENT, semi, (14, 6))
+    _button(style, "TButton", FILL, TEXT, semi, (14, 6), border=LINE if IS_DARK else None)
     _button(style, "Accent.TButton", ON, "#ffffff", semi, (18, 7))
-    _button(style, "Rec.TButton", RED, "#ffffff", (font, 11, "bold"), (22, 10), r=14, h=30)
-    _button(style, "Stop.TButton", DARK, "#ffffff", (font, 11, "bold"), (22, 10), r=14, h=30)
-    link = rounded(240, 26, 10, FILL)
-    clear = rounded(240, 26, 10, BG, alpha=0.0)
+    _button(style, "Rec.TButton", RED, "#ffffff", (HEAD, 12, "bold"), (22, 8), h=30)
+    _button(style, "Stop.TButton", DARK, "#ffffff", (HEAD, 12, "bold"), (22, 8), h=30,
+            border=RED if IS_DARK else None)
+    for name in ("TButton", "Accent.TButton", "Rec.TButton", "Stop.TButton", "Link.TButton", "TCombobox", "TEntry",
+                 "TSpinbox"):
+        style.configure("Card." + name, background=CARD)
+        style.map("Card." + name, background=[("disabled", CARD)])
+    link = rounded(240, 26, 6, FILL)
+    clear = rounded(240, 26, 6, BG, alpha=0.0)
     style.element_create("Link.ios", "image", clear, ("active", link), border=10, padding=0, width=24, height=26,
                          sticky="nsew")
     style.layout("Link.TButton", [("Link.ios", {"sticky": "nswe", "children": [
@@ -257,7 +411,7 @@ def apply(root, font):
     style.configure("Link.TButton", foreground=ACCENT, padding=(8, 3), font=base)
 
     # przelacznik zamiast checkboxa
-    off, on = switch(False), switch(True)
+    off, on = switch(False, k), switch(True, k)
     style.element_create("Switch.ios", "image", off, ("selected", on),
                          ("disabled", off), padding=(0, 0, 8, 0), sticky="w")
     for name in ("TCheckbutton", "Card.TCheckbutton"):
@@ -265,47 +419,55 @@ def apply(root, font):
             ("Switch.ios", {"side": "left", "sticky": ""}),
             ("Checkbutton.focus", {"side": "left", "sticky": "w", "children": [
                 ("Checkbutton.label", {"sticky": "w"})]})]})])
-        style.configure(name, padding=(0, 2), indicatormargin=0)
+        style.configure(name, padding=(0, 2, 6, 2), indicatormargin=0)
     style.configure("TCheckbutton", background=BG)
+    # suwak odtwarzania
+    n = round(18 * k)
+    knob = [(lambda x, y: math.hypot(x - n / 2, y - n / 2 - 0.6) - n * 0.42, "#000000", 0.25, 2),
+            (lambda x, y: math.hypot(x - n / 2, y - n / 2) - n * 0.4, ACCENT, 1.0, 0)]
+    style.element_create("Line.trough", "image", rounded(60, 6, 3, FILL), border=3, sticky="ew", padding=0)
+    style.element_create("Knob.slider", "image", image(n, n, knob), sticky="")
+    style.layout("Horizontal.TScale", [("Line.trough", {"sticky": "nswe", "children": [
+        ("Knob.slider", {"side": "left", "sticky": ""})]})])
     style.configure("Card.TCheckbutton", background=CARD)
     style.map("TCheckbutton", background=[("active", BG)])
     style.map("Card.TCheckbutton", background=[("active", CARD)])
 
     # pola tekstowe i listy rozwijane
-    field = rounded(480, 24, 9, FILL, alpha=0.85)
-    ffocus = rounded(480, 24, 9, tone("#dcdce2"), border=ACCENT)
+    field = rounded(480, 24, 6, FILL, alpha=1.0 if IS_DARK else 0.85, border=LINE if IS_DARK else None)
+    ffocus = rounded(480, 24, 6, tone("#dcdce2"), border=ACCENT)
     style.element_create("Field.ios", "image", field, ("focus", ffocus), border=9, padding=0, width=22, height=24,
                          sticky="nsew")
     style.layout("TEntry", [("Field.ios", {"sticky": "nswe", "children": [
         ("Entry.padding", {"sticky": "nswe", "children": [("Entry.textarea", {"sticky": "nswe"})]})]})])
     style.configure("TEntry", padding=(10, 5), foreground=TEXT, insertcolor=ACCENT)
+    style.element_create("Chev.downarrow", "image", chevron(k, "down", ACCENT, 24, 14, 4), sticky="")
     style.element_create("Combo.ios", "image", field, ("focus", field), border=9, padding=0, width=22, height=24,
                          sticky="nsew")
     style.layout("TCombobox", [("Combo.ios", {"sticky": "nswe", "children": [
-        ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
+        ("Chev.downarrow", {"side": "right", "sticky": ""}),
         ("Combobox.padding", {"expand": "1", "sticky": "nswe", "children": [
             ("Combobox.textarea", {"sticky": "nswe"})]})]})])
-    arrow = shade(FILL, 0.08 if IS_DARK else 0.3)
-    style.configure("TCombobox", padding=(10, 4, 4, 4), arrowcolor=ACCENT, arrowsize=11,
-                    background=arrow, bordercolor=arrow,
-                    lightcolor=arrow, darkcolor=arrow,
-                    fieldbackground=FILL, foreground=TEXT)
+    style.configure("TCombobox", padding=(10, 5, 2, 5), background=BG, fieldbackground=FILL, foreground=TEXT)
     style.map("TCombobox", fieldbackground=[("readonly", FILL)],
               selectbackground=[("readonly", "focus", FILL), ("readonly", FILL)],
               selectforeground=[("readonly", "focus", TEXT), ("readonly", TEXT)],
-              foreground=[("disabled", MUTED), ("readonly", TEXT)],
-              background=[("active", arrow), ("pressed", arrow)],
-              bordercolor=[("focus", arrow)], lightcolor=[("focus", arrow)],
-              darkcolor=[("focus", arrow)], arrowcolor=[("disabled", MUTED)])
+              foreground=[("disabled", MUTED), ("readonly", TEXT)])
 
-    style.configure("TSpinbox", fieldbackground=FILL, foreground=TEXT, arrowcolor=ACCENT, background=arrow,
-                    insertcolor=ACCENT, bordercolor=FILL, lightcolor=FILL, darkcolor=FILL, padding=(6, 3))
-    style.map("TSpinbox", fieldbackground=[("disabled", BG)], foreground=[("disabled", MUTED)])
+    # nazwy musza konczyc sie na uparrow / downarrow: po nich Tk rozpoznaje klikniecie
+    style.element_create("Spin.uparrow", "image", chevron(k, "up", ACCENT, 22, 12, 3.2), sticky="s")
+    style.element_create("Spin.downarrow", "image", chevron(k, "down", ACCENT, 22, 12, 3.2), sticky="n")
+    style.layout("TSpinbox", [("Field.ios", {"sticky": "nswe", "children": [
+        ("null", {"side": "right", "sticky": "", "children": [
+            ("Spin.uparrow", {"side": "top", "sticky": "e"}), ("Spin.downarrow", {"side": "bottom", "sticky": "e"})]}),
+        ("Spinbox.padding", {"sticky": "nswe", "children": [("Spinbox.textarea", {"sticky": "nswe"})]})]})])
+    style.configure("TSpinbox", foreground=TEXT, insertcolor=ACCENT, padding=(10, 5, 2, 5))
+    style.map("TSpinbox", foreground=[("disabled", MUTED)])
 
     # zakladki = segmenty (wybrana: biala kapsula z cieniem)
-    seg_on = rounded(320, 28, 12, CARD, shadow=0.12, pad=2)
-    seg_hover = rounded(320, 28, 12, tone("#e5e5ea"), pad=2)
-    seg_off = rounded(320, 28, 12, BG, alpha=0.0, pad=2)
+    seg_on = rounded(320, 60, 6, RAISED if IS_DARK else CARD, shadow=0.12, pad=2)
+    seg_hover = rounded(320, 60, 6, tone("#e5e5ea"), pad=2)
+    seg_off = rounded(320, 60, 6, BG, alpha=0.0, pad=2)
     style.element_create("Seg.ios", "image", seg_off, ("selected", seg_on),
                          ("active", seg_hover), border=14, padding=0, width=30, height=28,
                          sticky="nsew")
@@ -331,10 +493,17 @@ def apply(root, font):
                   background=[("active", BG)])
 
     # listy (Treeview)
-    style.configure("Treeview", rowheight=round(30 * scale(root)), font=base, background=CARD, fieldbackground=CARD,
+    style.configure("Treeview", indent=round(6 * k), rowheight=round(30 * scale(root)), font=base, background=CARD, fieldbackground=CARD,
                     foreground=TEXT, borderwidth=0, relief="flat")
     style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
-    style.configure("Treeview.Heading", font=(font, 9, "bold"), background=CARD,
+    # strzalka grupy: user1 = rozwinieta, user2 = wiersz bez podrzednych
+    style.element_create("Chev.indicator", "image", chevron(k, "right", MUTED, 18, 14),
+                         ("user2", chevron(k, "down", CARD, 1, 1, 0.1)), ("user1", chevron(k, "down", MUTED, 18, 14)),
+                         sticky="w")
+    style.layout("Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+        ("Chev.indicator", {"side": "left", "sticky": ""}), ("Treeitem.image", {"side": "left", "sticky": ""}),
+        ("Treeitem.text", {"side": "left", "sticky": ""})]})])
+    style.configure("Treeview.Heading", font=(HEAD, 9), background=CARD,
                     foreground=MUTED, relief="flat", borderwidth=0, padding=(6, 6),
                     lightcolor=CARD, darkcolor=CARD, bordercolor=LINE)
     style.map("Treeview.Heading", background=[("active", tone("#f5f5f8"))])
@@ -344,14 +513,15 @@ def apply(root, font):
     # cienkie paski przewijania z zaokraglonym suwakiem
     thumb = rounded(10, 400, 4, tone("#c7c7cc"), pad=1)
     thumb_a = rounded(10, 400, 4, tone("#aeaeb2"), pad=1)
-    style.element_create("VThumb.ios", "image", thumb, ("active", thumb_a), ("pressed", thumb_a),
+    none = rounded(10, 40, 4, CARD, alpha=0.0, pad=1)
+    style.element_create("VThumb.ios", "image", thumb, ("disabled", none), ("active", thumb_a), ("pressed", thumb_a),
                          border=5, width=10, height=30, sticky="nsew")
     style.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
         ("VThumb.ios", {"expand": "1", "sticky": "nswe"})]})])
     style.configure("Vertical.TScrollbar", troughcolor=CARD, background=CARD, bordercolor=CARD,
                     lightcolor=CARD, darkcolor=CARD, arrowsize=10, width=10)
     hthumb = rounded(400, 10, 4, tone("#c7c7cc"), pad=1)
-    style.element_create("HThumb.ios", "image", hthumb, border=5, width=30, height=10, sticky="nsew")
+    style.element_create("HThumb.ios", "image", hthumb, ("disabled", rounded(40, 10, 4, CARD, alpha=0.0, pad=1)), border=5, width=30, height=10, sticky="nsew")
     style.layout("Horizontal.TScrollbar", [("Horizontal.Scrollbar.trough", {"sticky": "ew", "children": [
         ("HThumb.ios", {"expand": "1", "sticky": "nswe"})]})])
     style.configure("Horizontal.TScrollbar", troughcolor=CARD, bordercolor=CARD,
@@ -365,7 +535,7 @@ def apply(root, font):
 
     # "pigulki" statusu w naglowku
     for name, col in (("Ok", GREEN), ("Rec", RED), ("Warn", ORANGE)):
-        img = rounded(240, 22, 11, shade(col, -0.72 if IS_DARK else 0.82))
+        img = rounded(240, 48, 5, shade(col, -0.72 if IS_DARK else 0.82))
         style.element_create(f"Pill{name}.ios", "image", img, border=11, padding=0, width=26, height=22,
                              sticky="nsew")
         style.layout(f"Pill{name}.TLabel", [(f"Pill{name}.ios", {"sticky": "nswe", "children": [
@@ -377,15 +547,20 @@ def apply(root, font):
 
 
 def title_bar(win):
-    """Ciemny pasek tytulu okna (Windows 10 2004 i nowszy; gdzie indziej nic nie robi)."""
+    """Ciemny pasek tytulu okna (Windows 10 20H1+/11)."""
     if not IS_DARK:
         return
     try:
         import ctypes
         win.update_idletasks()
         hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)
-    except (ImportError, AttributeError, OSError):
+        val = ctypes.c_int(1)
+        for attr in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), 4) == 0:
+                break
+        cap = ctypes.c_int(int(BG[5:7] + BG[3:5] + BG[1:3], 16))   # COLORREF = 0x00BBGGRR
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap), 4)
+    except Exception:
         pass
 
 

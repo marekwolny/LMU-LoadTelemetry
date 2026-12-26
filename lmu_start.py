@@ -6,6 +6,7 @@ tak tutaj `LMU LoadTelemetry.exe -u record.py --out ...` wykonuje wbudowany modu
 
 from __future__ import annotations
 
+import multiprocessing
 import os
 import runpy
 import sys
@@ -58,6 +59,8 @@ def parse(args: list[str]) -> tuple[str, list[str]]:
 
 
 def main():
+    # proces liczacy z ProcessPoolExecutor to ten sam exe: bez tego otworzylby drugie okno
+    multiprocessing.freeze_support()
     module, args = parse(sys.argv[1:])
     if module == "lmu_app":
         if "--updated" not in args and _setup_running():

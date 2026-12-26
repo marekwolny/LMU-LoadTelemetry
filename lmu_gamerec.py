@@ -275,9 +275,12 @@ def pending(records: Path, registry: Path) -> list[Path]:
         r = reg.get(p.name)
         if (r and r.get("covered")) or covered_by(p, records):
             continue
-        if r and r.get("stem") and r.get("size") == st.st_size and (records / f"{r['stem']}.csv.gz").exists():
-            continue
-        if r and r.get("skip") and r.get("size") == st.st_size:
+        if (r and r.get("stem") and r.get("size") == st.st_size
+                and (records / f"{r['stem']}.csv.gz").exists()
+                and r.get("rule", 1) >= FULL_LAP_RULE):
+            continue                      # imported with the current rule (laps flagged)
+        if (r and r.get("skip") and r.get("size") == st.st_size
+                and r.get("rule", 1) >= FULL_LAP_RULE):
             continue
         out.append(p)
     return out
@@ -505,6 +508,35 @@ def parse_name(path: Path):
     return m["track"], _LETTER.get(m["s"]), utc.astimezone().replace(tzinfo=None)
 
 
+_META_CACHE: dict = {}
+
+
+def _meta_index(records: Path):
+    """Metadane nagran aplikacji (bez importow z gry), wczytane raz i trzymane w pamieci,
+    dopoki w folderze nic sie nie zmieni. Wczesniej covered_by() czytal wszystkie pliki
+    .metadata.json dla kazdego pliku gry - setki tysiecy odczytow, kilka sekund zwiechy UI."""
+    try:
+        key = (str(records), records.stat().st_mtime_ns)
+    except OSError:
+        return []
+    hit = _META_CACHE.get("idx")
+    if hit and hit[0] == key:
+        return hit[1]
+    out = []
+    for m in records.glob("*.metadata.json"):
+        try:
+            meta = json.loads(m.read_text(encoding="utf-8"))
+            st = datetime.fromisoformat(meta.get("started_at", ""))
+        except (OSError, ValueError):
+            continue
+        if meta.get("source") == "lmu_telemetry":
+            continue
+        t = (re.findall(r"[a-z0-9]+", (meta.get("track") or "").lower()) or [""])[0]
+        out.append((m, meta, st, t))
+    _META_CACHE["idx"] = (key, out)
+    return out
+
+
 def covered_by(path: Path, records: Path):
     """Nagranie aplikacji tej samej sesji, ktore pokrywa >= 90% czasu pliku gry, albo None.
     (Gdy aplikacja nagrywala krocej niz gra - np. zatrzymana wczesniej - plik gry importujemy,
@@ -518,15 +550,7 @@ def covered_by(path: Path, records: Path):
         return None
     g_len = max((g_end - start).total_seconds(), 1.0)
     first = (re.findall(r"[a-z0-9]+", (track or "").lower()) or [""])[0]
-    for m in Path(records).glob("*.metadata.json"):
-        try:
-            meta = json.loads(m.read_text(encoding="utf-8"))
-            st = datetime.fromisoformat(meta.get("started_at", ""))
-        except (OSError, ValueError):
-            continue
-        if meta.get("source") == "lmu_telemetry":
-            continue
-        t = (re.findall(r"[a-z0-9]+", (meta.get("track") or "").lower()) or [""])[0]
+    for m, meta, st, t in _meta_index(Path(records)):
         if abs((st - start).total_seconds()) <= 600 and t == first and (not sess or meta.get("session") == sess):
             csv_path = m.with_name(m.name[:-len(".metadata.json")] + ".csv.gz")
             try:
@@ -574,6 +598,41 @@ def _match_track(name: str, length: float, records: Path) -> tuple[str, float]:
     return name, length
 
 
+# Wersja reguly "pelne okrazenie"; podbij, gdy regula sie zmienia, aby pliki
+# odrzucone starsza regula wrocily do kolejki importu.
+FULL_LAP_RULE = 2
+
+
+def _has_full_lap(lap_times, laps, ld) -> bool:
+    """Czy w pliku jest choc jedno pelne okrazenie.
+
+    Gra wpisuje "Lap Time" tylko dla waznych okrazen; okrazenie uniewaznione
+    (limity toru, wyjazd) ma czas 0, choc telemetria jest kompletna. Dlatego
+    akceptujemy tez dwa kolejne starty okrazenia, miedzy ktorymi "Lap Dist"
+    pokrywa wiekszosc toru.
+    """
+    if any((v or 0) > 0 for _, v in lap_times):
+        return True
+    if not ld or len(laps) < 2:
+        return False
+    ldt, ldv = ld
+    track_len = max((v for v in ldv if v), default=0.0)
+    if track_len < 500:
+        return False
+    starts = [t for t, _ in laps]
+    for a, b in zip(starts, starts[1:]):
+        if b - a < 20:
+            continue
+        i = bisect.bisect_left(ldt, a)
+        j = bisect.bisect_right(ldt, b)
+        # skip the stale end-of-lap distance the channel still shows just after the line
+        vals = [v for t, v in zip(ldt[i:j], ldv[i:j])
+                if v is not None and not (t - a < 3.0 and v > 0.5 * track_len)]
+        if vals and max(vals) - min(vals) >= 0.9 * track_len:
+            return True
+    return False
+
+
 def import_file(path: Path, records: Path, analysis_dir: Path, player: str | None, log=print) -> str:
     """Zamienia jeden plik .duckdb na nagranie aplikacji. Zwraca stem."""
     path = Path(path)
@@ -600,10 +659,21 @@ def import_file(path: Path, records: Path, analysis_dir: Path, player: str | Non
         ev = {k: Step(src.events(k)) for k in ("Gear", "In Pits", "Lap Time", "Best LapTime",
                                                 "Last Sector1", "Last Sector2", "Best Sector1",
                                                 "Best Sector2", "Current Sector", "TC", "ABS")}
-        if not any((v or 0) > 0 for _, v in src.events("Lap Time")):
-            raise ValueError("no complete lap (pit exit only)")
         laps = src.events("Lap")
+        if not _has_full_lap(src.events("Lap Time"), laps, ld):
+            raise ValueError("no complete lap (pit exit only)")
         lap_starts = [t for t, _ in laps] or [t0]
+        # okrazenie wazne = gra wpisala dodatni "Lap Time" przy jego koncu
+        valid_ends = [t for t, v in src.events("Lap Time") if (v or 0) > 0]
+
+        def lap_valid(li):
+            if li < 0:
+                return True
+            if li + 1 >= len(lap_starts):
+                # last lap in the file: valid only if the game wrote its time
+                return any(t >= lap_starts[li] + 20 for t in valid_ends)
+            end = lap_starts[li + 1]
+            return any(end - 1.0 <= t <= end + 3.0 for t in valid_ends)
         lap_nums = [int(v) if isinstance(v, (int, float)) else i for i, (_, v) in enumerate(laps)] or [0]
         track_len = max((v for v in (ld[1] if ld else []) if v), default=0.0)
         # TrackLayout to ta sama nazwa co w pamieci wspoldzielonej (np. "Paul Ricard - 1A")
@@ -647,7 +717,8 @@ def import_file(path: Path, records: Path, analysis_dir: Path, player: str | Non
             # kanal dystansu (10 Hz) tuz po linii jeszcze pokazuje koniec poprzedniego okrazenia
             if d is not None and track_len and t - ls < 2.0 and d > track_len * 0.8:
                 d = v * (t - ls)
-            rows.append([t, v, x, z, lap, ls, d, 1 if ev["In Pits"](t) else 0])
+            rows.append([t, v, x, z, lap, ls, d, 1 if ev["In Pits"](t) else 0,
+                         0 if lap_valid(li) else 1])
         if not rows:
             raise ValueError("no GPS position")
         # dopasowanie GPS do ukladu wspolrzednych gry (jesli jest wczesniejsze nagranie toru)
@@ -683,7 +754,7 @@ def import_file(path: Path, records: Path, analysis_dir: Path, player: str | Non
         with gzip.open(out_csv, "wt", encoding="utf-8", newline="") as fh:
             w = csv.writer(fh, lineterminator="\n")
             w.writerow(FIELDS)
-            for t, v, x, z, lap, ls, d, _pit in rows:
+            for t, v, x, z, lap, ls, d, _pit, invalid in rows:
                 thr = ch["thr"](t)
                 brk = ch["brk"](t)
                 ve = ch["ve"](t)
@@ -706,6 +777,7 @@ def import_file(path: Path, records: Path, analysis_dir: Path, player: str | Non
                     "tc": ev["TC"](t) or 0, "abs": ev["ABS"](t) or 0,
                     "best_sector1": _fmt(ev["Best Sector1"](t)), "best_sector2": _fmt(ev["Best Sector2"](t)),
                     "last_sector1": _fmt(ev["Last Sector1"](t)), "last_sector2": _fmt(ev["Last Sector2"](t)),
+                    "lap_invalid": invalid,
                 }
                 w.writerow([rec.get(k, "") for k in FIELDS])
         md = {"started_at": start.isoformat(timespec="seconds"), "track": track,
@@ -721,6 +793,10 @@ def import_file(path: Path, records: Path, analysis_dir: Path, player: str | Non
             ps = lmu_setup.parse(svm)
             md["setups"] = [{"file": fname, "session_et": None, "vehicle": ps["vehicle"],
                              "name": lmu_setup.describe(ps), "from_game": True}]
+        try:
+            md["chassis_model"] = _write_chassis(src, Path(records), Path(analysis_dir), stem, svm, cls, log)
+        except Exception as e:
+            log(f"[GAME] {stem}: no chassis estimate — {type(e).__name__}: {e}")
         (Path(records) / f"{stem}.metadata.json").write_text(
             json.dumps(md, ensure_ascii=False, indent=2), encoding="utf-8")
         log(f"[GAME] {path.name} -> {stem} ({len(rows)} samples, {len(set(r[4] for r in rows))} laps)")
@@ -739,6 +815,106 @@ def _fmt(v, nd=4):
     return v
 
 
+def attach_setup(game_path: Path, stem: str, records: Path) -> bool:
+    """Nagranie aplikacji bez setupu (online gra nie odswieza TempModFile.svm) dostaje setup
+    z pliku telemetrii gry tej samej sesji. True = dopisany."""
+    records = Path(records)
+    mpath = records / f"{stem}.metadata.json"
+    md = json.loads(mpath.read_text(encoding="utf-8"))
+    if md.get("setups"):
+        return False
+    src = Source(Path(game_path))
+    try:
+        svm = setup_svm(src.meta)
+    finally:
+        close = getattr(src, "close", None)
+        if close:
+            close()
+    if not svm:
+        return False
+    ps = lmu_setup.parse(svm)
+    fname = f"{stem}.setup1.svm"
+    (records / fname).write_text(svm, encoding="utf-8")
+    md["setups"] = [{"file": fname, "session_et": None, "vehicle": ps["vehicle"],
+                     "name": lmu_setup.describe(ps), "from_game": True}]
+    md.pop("setup_warning", None)
+    mpath.write_text(json.dumps(md, ensure_ascii=False, indent=2), encoding="utf-8")
+    return True
+
+
+def _write_chassis(src, records: Path, analysis_dir: Path, stem: str, svm, car_class, log=print) -> dict:
+    """<stem>.chassis.csv.gz z pliku gry (balans z kierownicy, kalibracja z nagran aplikacji)."""
+    import lmu_gamechassis
+    calib = lmu_gamechassis.calibrate(records, car_class, analysis_dir / "_steer_calib.json")
+    return lmu_gamechassis.export(src, records / f"{stem}.chassis.csv.gz", svm, car_class, calib, log)
+
+
+def backfill_chassis(records: Path, analysis_dir: Path, log=print, track: str | None = None) -> list[str]:
+    """Dla zaimportowanych juz sesji z gry bez danych podwozia: dopisz je z pliku gry."""
+    reg = _read_reg(Path(analysis_dir) / "_imported.json")
+    tdir = telemetry_dir()
+    done = []
+    if not tdir:
+        return done
+    for name, r in reg.items():
+        stem = r.get("stem") if isinstance(r, dict) else None
+        if not stem:
+            continue
+        records = Path(records)
+        mp = records / f"{stem}.metadata.json"
+        if not mp.exists() or (records / f"{stem}.chassis.csv.gz").exists() or not (tdir / name).exists():
+            continue
+        try:
+            md = json.loads(mp.read_text(encoding="utf-8"))
+            if track and md.get("track") != track:
+                continue
+            sets = md.get("setups") or []
+            svm = (records / sets[0]["file"]).read_text(encoding="utf-8", errors="ignore") if sets else None
+            cls = (md.get("vehicles") or [{}])[0].get("class", "")
+            src = Source(tdir / name)
+            try:
+                md["chassis_model"] = _write_chassis(src, records, Path(analysis_dir), stem, svm, cls, log)
+            finally:
+                src.close()
+            mp.write_text(json.dumps(md, ensure_ascii=False, indent=2), encoding="utf-8")
+            done.append(stem)
+        except Exception as e:
+            log(f"[GAME] {stem}: no chassis estimate — {type(e).__name__}: {e}")
+            part = records / f"{stem}.chassis.csv.gz"
+            if part.exists() and part.stat().st_size < 1000:
+                part.unlink()
+    return done
+
+
+def backfill_setups(records: Path, analysis_dir: Path, log=print, track: str | None = None) -> list[str]:
+    """Dla sesji juz oznaczonych jako pokryte przez nagranie aplikacji: dopisz brakujacy setup."""
+    reg = _read_reg(Path(analysis_dir) / "_imported.json")
+    tdir = telemetry_dir()
+    done = []
+    if not tdir:
+        return done
+    for name, r in reg.items():
+        stem = r.get("covered") if isinstance(r, dict) else None
+        if not stem or not (Path(records) / f"{stem}.metadata.json").exists():
+            continue
+        if track and parse_name(Path(name))[0] and not _same_track(parse_name(Path(name))[0], track):
+            continue
+        gp = tdir / name
+        if not gp.exists():
+            continue
+        try:
+            if attach_setup(gp, stem, Path(records)):
+                done.append(stem)
+                log(f"[GAME] {stem}: setup taken from the game file (online session)")
+        except Exception as e:
+            log(f"[GAME] {stem}: could not read the setup from the game file — {e}")
+    return done
+
+
+def _same_track(a: str, b: str) -> bool:
+    return lmu_setup.track_id(a) == lmu_setup.track_id(b)
+
+
 def import_all(records: Path, analysis_dir: Path, player: str | None, log=print) -> list[str]:
     reg_path = Path(analysis_dir) / "_imported.json"
     reg = _read_reg(reg_path)
@@ -748,16 +924,22 @@ def import_all(records: Path, analysis_dir: Path, player: str | None, log=print)
         if cov:
             # ta sama sesja jest juz nagrana aplikacja (z rywalami i podwoziem) - bez duplikatu
             log(f"[GAME] {p.name}: skipped — this session is already recorded by the app ({cov})")
+            try:
+                if attach_setup(p, cov, Path(records)):
+                    log(f"[GAME] {cov}: setup taken from the game file (online session)")
+            except Exception as e:
+                log(f"[GAME] {cov}: could not read the setup from the game file — {e}")
             reg[p.name] = {"size": p.stat().st_size, "covered": cov}
             _write_reg(reg_path, reg)
             continue
         try:
             stem = import_file(p, Path(records), Path(analysis_dir), player, log)
-            reg[p.name] = {"size": p.stat().st_size, "stem": stem}
+            reg[p.name] = {"size": p.stat().st_size, "stem": stem, "rule": FULL_LAP_RULE}
             done.append(stem)
         except Exception as e:
             log(f"[GAME] {p.name}: skipped — {type(e).__name__}: {e}")
-            reg[p.name] = {"size": p.stat().st_size, "skip": True, "error": str(e)}
+            reg[p.name] = {"size": p.stat().st_size, "skip": True, "error": str(e),
+                           "rule": FULL_LAP_RULE}
         _write_reg(reg_path, reg)
     return done
 

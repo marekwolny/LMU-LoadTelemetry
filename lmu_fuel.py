@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import lmu_io
 import json
 import math
 import statistics
@@ -27,7 +28,7 @@ def _f(x):
 def scan(path: Path, player: str | None) -> dict:
     pl = (player or "").lower().split("#")[0].strip()
     rows = []
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
+    with lmu_io.open_csv(path) as fh:
         r = csv.reader(fh)
         head = next(r)
         ix = {k: i for i, k in enumerate(head)}
@@ -35,10 +36,16 @@ def scan(path: Path, player: str | None) -> dict:
         if any(k not in ix for k in need):
             return {"laps": [], "stints": []}
         g = lambda row, k: row[ix[k]] if k in ix and ix[k] < len(row) else ""
+        i_drv, mine = ix["driver"], {}
         for row in r:
-            d = row[ix["driver"]].lower().split("#")[0].strip()
-            if pl and d != pl:
+            if len(row) <= i_drv:                   # wiersz uciety przy przerwanym nagrywaniu
                 continue
+            if pl:
+                d = row[i_drv]
+                if d not in mine:
+                    mine[d] = d.lower().split("#")[0].strip() == pl
+                if not mine[d]:
+                    continue
             if not pl and g(row, "is_player") not in ("1", "True", "true"):
                 continue
             rows.append((int(float(g(row, "lap") or 0)), _f(g(row, "session_et")),

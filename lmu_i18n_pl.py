@@ -21,7 +21,7 @@ PL = {
         "Uruchom LMU, wjedź na tor albo odtwórz replay i kliknij Nagrywaj. Zapisują się wszystkie auta",
     "analyze and show after stop": "po stopie analizuj i pokaż",
     "voice engineer": "inżynier głosowy",
-    "VR panel": "Panel VR",
+    "VR panels": "Panele VR",
     "Brake co-pilot": "Pilot hamowania",
     "Brake assist": "Asystent hamulca",
     "Hz": "Hz",
@@ -99,6 +99,7 @@ PL = {
     "{#} car(s)": "{1} {1|auto|auta|aut}",
     "{#} car(s) ({})": "{1} {1|auto|auta|aut} ({2})",
     "from game": "z gry",
+    "game": "z gry",
     "No recordings.\n\nClick ● Record at the top while LMU is running and you are on track (or in a replay)":
         "Brak nagrań.\n\nKliknij ● Nagrywaj u góry, gdy LMU działa i jesteś na torze (albo w replayu)",
     "Nothing matches the filter": "Nic nie pasuje do filtra",
@@ -168,10 +169,10 @@ PL = {
     "Δ throttle": "Δ gazu",
     "Data": "Dane",
     "{} (you)": "{} (Ty)",
-    "Click ☐/☑ in the “Chart” column to add/remove a driver from the charts and map. Double-click = go to the "
+    "Click the square in the “Chart” column to add/remove a driver from the charts and map. Double-click = go to the "
     "charts.  ★ = reference.  Δ braking / Δ throttle: average in metres relative to the reference (negative = "
     "earlier). “Data” = samples/s of the lap: at ~5 Hz differences < 10–15 m are approximate":
-        "Kliknij ☐/☑ w kolumnie „Wykres”, aby dodać lub usunąć kierowcę z wykresów i mapy. Dwuklik = przejdź do "
+        "Kliknij kwadracik w kolumnie „Wykres”, aby dodać lub usunąć kierowcę z wykresów i mapy. Dwuklik = przejdź do "
         "wykresów.  ★ = referencja.  Δ hamowania / Δ gazu: średnio w metrach względem referencji (ujemne = "
         "wcześniej). „Dane” = ile próbek/s ma okrążenie: przy ~5 Hz różnice < 10–15 m są przybliżone",
 
@@ -195,6 +196,9 @@ PL = {
     "biggest loss": "największa strata",
     "biggest gain": "największy zysk",
     "DELTA [s]": "DELTA [s]",
+    "DELTA [s]  vs {}": "DELTA [s]  vs {}",
+    "LINE [m]": "LINIA [m]",
+    "LINE [m]  top = left edge, bottom = right": "LINIA [m]  góra = lewa krawędź, dół = prawa",
     "DELTA [s]  vs {}   (up = slower, down = faster)": "DELTA [s]  vs {}   (wyżej = wolniej, niżej = szybciej)",
     "SPEED [km/h]": "PRĘDKOŚĆ [km/h]",
     "THROTTLE": "GAZ",
@@ -221,8 +225,8 @@ PL = {
     "even": "równo",
     "optimum here: {}": "optimum tu: {}",
     "Biggest loss": "Najwięcej tracisz",
-    "total loss {#} s on {#} of {#} segments  ·  ◀ ▶ / arrow keys = next segment":
-        "suma strat {} s na {} z {} odcinków  ·  ◀ ▶ / strzałki = kolejny odcinek",
+    "total loss {#} s on {#} of {#} segments": "suma strat {} s na {} z {} odcinków",
+    "◀ ▶ / arrow keys = next segment": "◀ ▶ / strzałki = kolejny odcinek",
     "time": "czas",
     "entry": "wejście",
     "exit": "wyjście",
@@ -340,6 +344,124 @@ PL = {
 
     # ---------------------------------------------------------------- panel VR i inzynier
     "LMU VR Panel": "LMU VR Panel",
+    "Live panels": "Panele na żywo",
+    "Fastest laps": "Najszybsze okrążenia",
+    "Start panels": "Włącz panele",
+    "Show with sample data": "Pokaż na przykładowych danych",
+    "Strategy panel": "Panel strategii",
+    "Sample data on the panels": "Na panelach są przykładowe dane",
+    "Panels are open. They start to move when you are on track":
+        "Panele są otwarte. Ruszą, gdy będziesz na torze",
+    "Panels are closed": "Panele są zamknięte",
+    "gear, shift lights, pedals and trace": "bieg, diody zmiany biegu, pedały i wykres",
+    "delta to the fastest lap": "delta do najszybszego okrążenia",
+    "tyres: temperature, wear, load": "opony: temperatura, zużycie, obciążenie",
+    "engine, braking, weather, fuel": "silnik, hamowanie, pogoda, paliwo",
+    "Size [%]": "Rozmiar [%]",
+    "always on top": "zawsze na wierzchu",
+    "mph": "mph",
+    "open together with the app": "otwieraj razem z aplikacją",
+    "In the headset": "W goglach",
+    "The panels are shown in the headset by OpenKneeboard. One click adds them there and turns off the TinyPedal windows. "
+    "OpenKneeboard must be closed":
+        "W goglach panele pokazuje OpenKneeboard. Jedno kliknięcie dodaje je tam i wyłącza okna TinyPedala. OpenKneeboard "
+        "musi być zamknięty",
+    "Show the panels in OpenKneeboard": "Pokaż panele w OpenKneeboard", "Undo": "Cofnij",
+    "OpenKneeboard is back to its previous settings": "OpenKneeboard ma znowu poprzednie ustawienia",
+    "Done. Start OpenKneeboard: it shows the panels as soon as they are open":
+        "Gotowe. Uruchom OpenKneeboard: pokaże panele, gdy tylko będą otwarte",
+    "OpenKneeboard settings not found. Install it and start it once":
+        "Nie znaleziono ustawień OpenKneeboard. Zainstaluj go i uruchom raz",
+    "Close OpenKneeboard first, it overwrites its settings while running":
+        "Najpierw zamknij OpenKneeboard, bo w trakcie działania nadpisuje swoje ustawienia",
+    "OpenKneeboard can show {#} views at most. Remove some of them there first":
+        "OpenKneeboard pokazuje najwyżej {} widoków. Najpierw usuń tam część z nich",
+    "Do not minimize the panels: OpenKneeboard gets no picture from a minimized window. Other windows may cover them":
+        "Nie minimalizuj paneli: ze zminimalizowanego okna OpenKneeboard nie dostaje obrazu. Inne okna mogą je zasłaniać",
+    "Upshift rpm": "Obroty zmiany biegu",
+    "Measure from my recordings": "Policz z moich nagrań",
+    "The shift lights fill up to the best upshift rpm of your car, and the gear turns blue when it is time. GT3: rpm "
+    "measured by Blamant. Other cars: measured from recordings, and “~” marks a guess (just before the limiter)":
+        "Diody zapełniają się do najlepszych obrotów zmiany biegu w Twoim aucie, a gdy pora wrzucić wyższy bieg, cyfra "
+        "biegu robi się błękitna. GT3: obroty zmierzone przez Blamanta. Inne auta: policzone z nagrań, a „~” oznacza "
+        "oszacowanie (tuż przed odcięciem)",
+    "My recordings: rpm for {} cars": "Moje nagrania: obroty dla aut: {}",
+    "Too little full-throttle driving in the recordings": "Za mało jazdy na pełnym gazie w nagraniach",
+    "Done. The panels use it from the next start": "Gotowe. Panele użyją tego od następnego włączenia",
+    "Measuring the upshift rpm": "Liczę obroty zmiany biegu",
+    "Load this lap": "Wczytaj to okrążenie",
+    "Back to my best": "Wróć do mojego najlepszego",
+    "From the selected recording": "Z zaznaczonego nagrania",
+    "Open file": "Otwórz plik",
+    "Save file": "Zapisz plik",
+    "From TinyPedal": "Z TinyPedal",
+    "Search all recordings": "Przeszukaj wszystkie nagrania",
+    "The delta and the dashed lines on the panel compare you with the lap marked ★. My faster lap replaces it by itself":
+        "Delta i przerywane linie na panelu porównują Cię z okrążeniem oznaczonym ★. Twoje szybsze okrążenie samo je "
+        "zastąpi",
+    "by time": "od najszybszego",
+    "by date": "od najnowszego",
+    "= saved with pedals and speed, can be loaded": "= zapisane z pedałami i prędkością, można wczytać",
+    "Track": "Tor",
+    "Delta to": "Delta do",
+    "My best": "Mój rekord",
+    "Date": "Data",
+    "Source": "Źródło",
+    "recording": "nagranie",
+    "file": "plik",
+    "Searching the recordings": "Przeszukuję nagrania",
+    "Done. My best laps from the recordings are on the list":
+        "Gotowe. Moje najszybsze okrążenia z nagrań są na liście",
+    "Reading the recording": "Czytam nagranie",
+    "Loaded: {}": "Wczytane: {}",
+    "Copying laps from TinyPedal": "Kopiuję okrążenia z TinyPedal",
+    "Copied laps: {}": "Skopiowane okrążenia: {}",
+    "Fastest lap → VR delta": "Najszybsze okrążenie → delta VR",
+    "Select a lap on the list first": "Najpierw zaznacz okrążenie na liście",
+    "Only the time of this lap was saved. Laps marked ● can be loaded":
+        "Z tego okrążenia zapisał się sam czas. Wczytać można okrążenia oznaczone ●",
+    "Select a session on the left and a driver in the results first":
+        "Najpierw zaznacz sesję po lewej i kierowcę w wynikach",
+    "Could not open the file.\n\n{}": "Nie udało się otworzyć pliku.\n\n{}",
+    "Failed.\n\n{}": "Nie udało się.\n\n{}",
+    "there are no best laps in this folder": "w tym folderze nie ma najszybszych okrążeń",
+    "no complete lap in the recording": "w nagraniu nie ma pełnego okrążenia",
+    # ---------------------------------------------------------------- panele na zywo (krotko: male pola)
+    "top": "top",
+    "bias": "bal.",
+    "migr.": "migr.",
+    "bat": "bat",
+    "clu": "spr",
+    "brk": "ham",
+    "thr": "gaz",
+    "LIMIT": "LIMIT",
+    "session": "sesja",
+    "stint": "stint",
+    "last lap": "poprz.",
+    "laps": "okr.",
+    "end": "koniec",
+    "rpm max": "obroty max",
+    "torque": "moment",
+    "power": "moc",
+    "turbo bar": "turbo bar",
+    "water": "woda",
+    "oil": "olej",
+    "braking g": "hamow. g",
+    "best g": "najlepsze g",
+    "lock front": "blok. przód",
+    "lock rear": "blok. tył",
+    "side g / long g": "g boczne / wzdł.",
+    "track °C": "tor °C",
+    "air °C": "pow. °C",
+    "rain": "deszcz",
+    "wet track": "mokro",
+    "fuel": "paliwo",
+    "fuel for laps": "paliwo na okr.",
+    "best upshift rpm": "obroty zmiany biegu",
+    "measured by Blamant": "zmierzył Blamant",
+    "from your recordings": "z Twoich nagrań",
+    "from recordings": "z nagrań",
+    "estimate": "szacunek",
     "engineer: {}": "inżynier: {}",
     "voice: {}": "głos: {}",
     "no Polish voice in Windows: speaking English": "brak polskiego głosu w Windows: mówię po angielsku",
@@ -584,6 +706,7 @@ PL = {
     "gap only": "tylko strata",
     "times only": "tylko czasy",
     "class": "klasa",
+    "Class": "Klasa",
     "class → car model": "klasa → model auta",
     "class → team": "klasa → zespół",
     "Group": "Grupuj",
@@ -790,6 +913,147 @@ PL = {
     "Track analysis ready": "Analiza toru gotowa",
     "Track analysis failed": "Analiza toru nie powiodła się",
 
+    # --- strategia wyscigu (lmu_strategy_ui.py)
+    "Race": "Wyścig",
+    "Race plan": "Plan wyścigu",
+    "Pit stops": "Postoje",
+    "Fuel saving": "Oszczędzanie paliwa",
+    "Race length in": "Długość wyścigu",
+    "Minutes": "Minuty",
+    "Lap time [s]": "Czas okr. [s]",
+    "Fuel per lap [L]": "Paliwo na okr. [L]",
+    "Energy per lap [%]": "Energia na okr. [%]",
+    "Tank [L]": "Bak [L]",
+    "Lost in the pit lane [s]": "Strata na alei [s]",
+    "Refuelling [L/s]": "Tankowanie [L/s]",
+    "Tyre change [s]": "Zmiana opon [s]",
+    "Tyre wear costs [s/lap]": "Koszt zużycia [s/okr.]",
+    "Tyres last [laps]": "Opony na [okr.]",
+    "Drivers": "Kierowcy",
+    "Stints in a row": "Stinty z rzędu",
+    "read pit time and weather from the game": "czytaj czas postoju i pogodę z gry",
+    "Unofficial source, read only. Works while recording.": "Źródło nieoficjalne, tylko odczyt. Działa podczas nagrywania.",
+    "Grey = measured in your recordings, orange = a guess to check. Type your own number to replace it, clear the field to "
+    "go back. Drivers can have their own lap time and fuel: Anna, Jan 1:46.5 5.1":
+        "Szare = zmierzone w Twoich nagraniach, pomarańczowe = założenie do sprawdzenia. Wpisz własną liczbę, żeby ją "
+        "zastąpić, a wyczyść pole, żeby wrócić. Kierowca może mieć własny czas i zużycie: Anna, Jan 1:46.5 5.1",
+    "Strategy": "Strategia",
+    "Stops": "Postoje",
+    "Slower by": "Wolniej o",
+    "Tyres": "Opony",
+    "Race time": "Czas wyścigu",
+    "Time in pits": "Czas w boksach",
+    "Pit on lap": "Zjazd po okr.",
+    "Window": "Okno",
+    "Stop time": "Postój",
+    "Race clock": "Zegar wyścigu",
+    "tyres every stop": "opony co postój",
+    "tyres every 2nd stop": "opony co 2. postój",
+    "tyres every 3rd stop": "opony co 3. postój",
+    "tyres only when worn": "opony, gdy się zużyją",
+    "save fuel, one stop less": "oszczędzanie, postój mniej",
+    "fastest": "najszybsza",
+    "depends": "zależy",
+    "change": "zmiana",
+    "keep": "zostają",
+    "finish": "meta",
+    "start": "start",
+    "drove through": "przejazd",
+    "Plan for {#} laps. Every stop but the last fills the tank. Tyres are changed after refuelling.":
+        "Plan na {1} {1|okrążenie|okrążenia|okrążeń}. Na każdym postoju poza ostatnim tankujesz do pełna. Opony "
+        "zmienia się po tankowaniu.",
+    "The race does not fit these numbers: one tank must last at least one lap plus the margin.":
+        "Wyścig nie mieści się w tych liczbach: bak musi wystarczyć co najmniej na okrążenie i zapas.",
+    "Not enough data for a plan. Fill in the lap time, fuel per lap and tank above.":
+        "Za mało danych do planu. Wpisz wyżej czas okrążenia, paliwo na okrążenie i bak.",
+    "Use {#} L per lap instead of {#} and you skip one stop.":
+        "Zużywaj {} L na okrążenie zamiast {}, a odpadnie jeden postój.",
+    "It pays off while you lose less than {#} s per lap.": "Opłaca się, dopóki tracisz mniej niż {} s na okrążeniu.",
+    "Your own laps suggest a loss of about {#} s per lap.": "Z Twoich okrążeń wychodzi strata około {} s na okrążeniu.",
+    "How much you lose is not measured yet: see Fuel saving.":
+        "Ile naprawdę tracisz, nie jest jeszcze zmierzone: zobacz Oszczędzanie paliwa.",
+    "Skipping one stop would take more than 15% fuel saving, so it is not worth planning.":
+        "Jeden postój mniej wymagałby ponad 15% oszczędności paliwa, więc nie warto go planować.",
+    "Start with {#} L": "Start z {} L",
+    "Start with {#} L and {#}% energy": "Start z {} L i {}% energii",
+    "Stationary": "Stoi",
+    "Fuel added [L]": "Dolane [L]",
+    "Energy added [%]": "Energia [%]",
+    "Lost in the pit lane": "Strata na alei",
+    "Lost in total": "Strata razem",
+    "Average stint [laps]": "Średni stint [okr.]",
+    "Pitted on laps": "Zjazdy na okr.",
+    "In the pit lane": "W alei",
+    "Laps since stop": "Okr. od postoju",
+    "Your pit stops on this track with this car. Lost in the pit lane = extra time compared with normal laps, without "
+    "the time you stood still. The race plan uses the middle values.":
+        "Twoje postoje na tym torze tym autem. Strata na alei = dodatkowy czas wobec zwykłych okrążeń, bez czasu stania. "
+        "Plan wyścigu bierze wartości środkowe.",
+    "No pit stops of yours on this track yet. The plan uses guesses for the pit lane, refuelling and tyres: record one "
+    "race with a stop and they are measured.":
+        "Nie masz jeszcze postojów na tym torze. Plan zakłada czasy alei, tankowania i opon: nagraj jeden wyścig z "
+        "postojem, a zostaną zmierzone.",
+    "All cars in {}": "Wszystkie auta: {}",
+    "Several names in one row = drivers sharing that car.": "Kilka nazwisk w wierszu = kierowcy jednego auta.",
+    "Saved [L]": "Oszczędność [L]",
+    "Lost [s]": "Strata [s]",
+    "Cost of 1 L [s]": "Koszt 1 L [s]",
+    "Longer coasting [m]": "Dłużej bez gazu [m]",
+    "no difference": "bez różnicy",
+    "Needs at least 6 clean laps with fuel data in one session. Drive a few laps lifting early before some corners and a "
+    "few at full pace.":
+        "Potrzeba co najmniej 6 czystych okrążeń z danymi o paliwie w jednej sesji. Przejedź kilka z wcześniejszym "
+        "odpuszczaniem gazu przed zakrętami i kilka pełnym tempem.",
+    "{#} clean laps from {}": "{1} {1|czyste okrążenie|czyste okrążenia|czystych okrążeń}: {2}",
+    "All your laps used almost the same fuel, so the cost of saving cannot be measured.":
+        "Wszystkie okrążenia zużyły prawie tyle samo paliwa, więc nie da się zmierzyć kosztu oszczędzania.",
+    "Drive a few laps lifting early before some corners and a few at full pace.":
+        "Przejedź kilka z wcześniejszym odpuszczaniem gazu przed zakrętami i kilka pełnym tempem.",
+    "Your thriftiest laps used {#} L less than the thirstiest ones and were {#} s slower.":
+        "Najoszczędniejsze okrążenia zużyły o {} L mniej niż najbardziej paliwożerne i były o {} s wolniejsze.",
+    "Your thriftiest laps used {#} L less than the thirstiest ones and were {#} s faster.":
+        "Najoszczędniejsze okrążenia zużyły o {} L mniej niż najbardziej paliwożerne i były o {} s szybsze.",
+    "Cheapest way to save {#} L per lap: lift earlier in {} (about {#} s).":
+        "Najtaniej zaoszczędzisz {} L na okrążeniu, odpuszczając gaz wcześniej w: {} (około {} s).",
+    "Traffic and tyre wear also change lap times, so treat small numbers with care.":
+        "Ruch na torze i zużycie opon też zmieniają czasy, więc małe liczby traktuj ostrożnie.",
+    "Next stop {#} s: fuel {#} s, tyres {#} s": "Następny postój {} s: paliwo {} s, opony {} s",
+    "Next stop {#} s: fuel {#} s, tyres {#} s, {}": "Następny postój {} s: paliwo {} s, opony {} s, {}",
+    "repairs {#} s": "naprawy {} s",
+    "driver change {#} s": "zmiana kierowcy {} s",
+    "repairs {#} s, driver change {#} s": "naprawy {} s, zmiana kierowcy {} s",
+    "Rain: {#}% of the race {#}%, {#}% of the race {#}%, {#}% of the race {#}%, {#}% of the race {#}%, "
+    "{#}% of the race {#}%":
+        "Deszcz: {}% wyścigu {}%, {}% wyścigu {}%, {}% wyścigu {}%, {}% wyścigu {}%, {}% wyścigu {}%",
+    "New tyres left: {#}": "Nowe opony: {}",
+    "New tyres left: {#} of {#}": "Nowe opony: {} z {}",
+    "The game does not answer. It must be running.": "Gra nie odpowiada. Musi być uruchomiona.",
+    "Reading laps from {#} recording(s)…": "Czytam okrążenia z {1} {1|nagrania|nagrań|nagrań}…",
+
+    # --- inzynier: postoje
+    "box this lap": "zjedź na tym okrążeniu",
+    "box within {#} laps": "zjedź w ciągu {1} {1|okrążenia|okrążeń|okrążeń}",
+    "fill it up": "tankuj do pełna",
+    "add {#} litres": "dolej {} litra",
+    "add {#} percent": "dolej {} procent",
+    "{#} stop(s) to go": "{1|został|zostały|zostało} {1} {1|postój|postoje|postojów}",
+    "pit window open": "okno zjazdu otwarte",
+    "pit window in {#} laps": "okno zjazdu za {1} {1|okrążenie|okrążenia|okrążeń}",
+    "save {#} litres per lap to skip one stop": "oszczędzaj {} litra na okrążenie, a odpadnie jeden postój",
+    "save {#} percent per lap to skip one stop": "oszczędzaj {} procent na okrążenie, a odpadnie jeden postój",
+    "after the stop position {#}": "po postoju miejsce {}",
+    "Stops left: {#}": "Postoje do mety: {}",
+    "window open": "okno otwarte",
+    "window in {#} laps": "okno za {} okr.",
+    "Fill it up": "Tankuj do pełna",
+    "Add {#} L": "Dolej {} L",
+    "Add {#}%": "Dolej {}%",
+    "save {#} L/lap = one stop less": "oszczędzaj {} L/okr. = postój mniej",
+    "save {#}%/lap = one stop less": "oszczędzaj {}%/okr. = postój mniej",
+    "Stop now: P{#} in class": "Zjazd teraz: P{} w klasie",
+    "{#} s behind {}": "{} s za {}",
+    "{#} s ahead of {}": "{} s przed {}",
+
     # --- aktualizacje i folder danych (lmu_update_ui.py)
     "Updates": "Aktualizacje",
     "Recordings": "Nagrania",
@@ -820,6 +1084,238 @@ PL = {
         "W tym folderze nie ma nagrań:\n{}\n\nUżyć go mimo to?",
     "Could not change the folder.\n\n{}": "Nie udało się zmienić folderu.\n\n{}",
 }
+
+# ---------------------------------------------------------------- pilot, asystent, statystyki, inzynier setupu, postep
+PL.update({
+    "READY": "GOTOWE", "REC": "NAGRYWAJ", "Sessions": "Sesje", "Stats": "Statystyki", "Recording rate": "Częstotliwość nagrywania",
+    "Tools": "Narzędzia", "Export": "Eksportuj", "Close": "Zamknij", "Cancel": "Anuluj", "Auto-analyze": "Analiza po stopie",
+    "Voice engineer": "Inżynier głosowy",
+    "Added {} ({}) to the comparison": "Dodano {} ({}) do porównania",
+    "Analyzing recordings: {#}/{#} done, {#} running": "Analizuję nagrania: gotowe {}/{}, w toku {}",
+    "TinyPedal: reading laps": "TinyPedal: czytam okrążenia",
+    "TinyPedal: choose driver and lap": "TinyPedal: wybierz kierowcę i okrążenie",
+    "TinyPedal: no laps": "TinyPedal: brak okrążeń",
+    "Exporting lap {#}: {}": "Eksportuję okrążenie {}: {}",
+    "That lap has no telemetry trace in its analysis": "To okrążenie nie ma przebiegu telemetrii w analizie",
+    "The raw recording of this session was removed - only its analysis is kept":
+        "Surowe nagranie tej sesji usunięto, została tylko jej analiza",
+    "Could not load that session: {}": "Nie udało się wczytać tej sesji: {}",
+    "This recording has no full lap - nothing to analyze": "To nagranie nie ma pełnego okrążenia, nie ma czego analizować",
+    "LMU does not publish telemetry": "LMU nie udostępnia telemetrii",
+    "Turn on Settings → Gameplay → Enable external plugins in LMU and restart the game (updates can reset it)":
+        "Włącz w LMU Settings → Gameplay → Enable external plugins i uruchom grę ponownie (aktualizacja może to wyłączyć)",
+    "This recording has no full lap (out-lap and back to the pits, or the session was cut short),\nso there is nothing to "
+    "analyze.\n\nYour times on this track are in the track row \"{}\" above":
+        "To nagranie nie ma pełnego okrążenia (wyjazd i powrót do boksu albo przerwana sesja),\nwięc nie ma czego "
+        "analizować.\n\nTwoje czasy na tym torze są w wierszu toru \"{}\" powyżej",
+    # pilot hamowania
+    "Start co-pilot": "Włącz pilota", "Stop co-pilot": "Wyłącz pilota", "Co-pilot": "Pilot", "Preview": "Podgląd",
+    "Preview lap (sound)": "Odsłuch okrążenia", "Stopped": "Zatrzymany", "Preparing callouts": "Przygotowuję komunikaty",
+    "Reading the laps of this track… (first time ~1–2 min, then instant)":
+        "Czytam okrążenia z tego toru… (za pierwszym razem 1–2 min, potem od razu)",
+    "Follows the track you drive in LMU (fastest lap of that track); pick a track to choose the lap yourself":
+        "Idzie za torem, po którym jeździsz w LMU (najszybsze okrążenie); wybierz tor, żeby samemu wskazać okrążenie",
+    "No valid lap with telemetry on this track": "Brak ważnego okrążenia z telemetrią na tym torze",
+    "Pick a track to preview its callouts": "Wybierz tor, żeby odsłuchać komunikaty",
+    "Board offset (m)": "Przesunięcie tablic (m)",
+    "Finish callout before braking ({})": "Koniec komunikatu przed hamowaniem ({})",
+    "say force (light/medium/hard)": "mów siłę (light/medium/hard)", "Voice": "Głos",
+    "At the braking point": "W punkcie hamowania", "Beeps earlier by ({})": "Sygnał wcześniej o ({})",
+    "chime before the callout": "dzwonek przed komunikatem", "No callouts: {}": "Brak komunikatów: {}",
+    "Callouts from this lap (fastest valid laps on the track — yours and other drivers'; click a row)":
+        "Komunikaty z tego okrążenia (najszybsze ważne okrążenia na torze, Twoje i innych; kliknij wiersz)",
+    "Numbers are the distance from the braking point to the corner apex of the chosen lap, rounded to 50 m boards: "
+    "'late 150' = a bit after the 150 board (~140 m), 'early 150' = a bit before it (~160–170 m). Laps of online rivals "
+    "have speed only (~5 Hz): their braking point comes from the deceleration and is ±10–20 m":
+        "Liczby to odległość od punktu hamowania do szczytu zakrętu, zaokrąglona do tablic co 50 m: 'late 150' = trochę "
+        "za tablicą 150 (~140 m), 'early 150' = trochę przed nią (~160–170 m). Okrążenia rywali online mają tylko "
+        "prędkość (~5 Hz): ich punkt hamowania wynika z opóźnienia i ma dokładność ±10–20 m",
+    # asystent hamulca
+    "OFFLINE PRACTICE ONLY. The assist presses the brake for you like the reference lap so you can feel the car in a "
+    "corner. It switches itself off in online sessions, in the pits, in replays and when the game data stops. Using it "
+    "online would be a driving aid against fair play":
+        "TYLKO TRENING OFFLINE. Asystent wciska hamulec tak jak na okrążeniu wzorcowym, żeby dało się poczuć auto w zakręcie. Sam "
+        "się wyłącza w sesjach online, w boksie, w replayu i gdy dane z gry znikną. Użycie online byłoby pomocą "
+        "sprzeczną z zasadami fair play",
+    "Start assist": "Włącz asystenta", "Stop assist": "Wyłącz asystenta", "Brake pedal": "Pedał hamulca",
+    "No game controller found. Connect the wheel/pedals": "Nie znaleziono kontrolera. Podłącz kierownicę lub pedały",
+    "Pick a track with a reference lap first": "Najpierw wybierz tor z okrążeniem wzorcowym",
+    "Select at least one braking zone": "Zaznacz co najmniej jedną strefę hamowania",
+    "Merge mode needs your brake pedal: click 'Detect my brake pedal'":
+        "Tryb łączony potrzebuje Twojego pedału: kliknij 'Wykryj mój pedał hamulca'",
+    "Stop the assist first": "Najpierw wyłącz asystenta",
+    "Reference lap (only laps with a real brake pedal trace — your laps and game imports; pick the same car class you drive)":
+        "Okrążenie wzorcowe (tylko z prawdziwym przebiegiem hamulca: Twoje i z plików gry; wybierz klasę auta, którym jedziesz)",
+    "Strength (%)": "Siła (%)", "Lookahead (ms)": "Wyprzedzenie (ms)", "vJoy device / axis": "Urządzenie / oś vJoy",
+    "Detect my brake pedal": "Wykryj mój pedał hamulca", "Test pulse (50% for 2 s)": "Impuls próbny (50% przez 2 s)",
+    "Check what it would send": "Sprawdź, co by wysłał", "Show in telemetry": "Pokaż w telemetrii",
+    "dark dashed line on the brake chart = exactly what the assist sends (selected zones × strength)":
+        "ciemna przerywana linia na wykresie hamulca = dokładnie to, co wysyła asystent (wybrane strefy × siła)",
+    # podglad zakretu, styl linii
+    "Pick a braking zone to see it in telemetry": "Wybierz strefę hamowania, żeby zobaczyć ją w telemetrii",
+    "H{#} on the track": "H{} na torze", "braking point": "punkt hamowania", "no map\nposition": "brak pozycji\nna mapie",
+    "compare with my best lap of (click a colour = line style)":
+        "porównaj z moim najlepszym okrążeniem z (klik w kolor = styl linii)",
+    "Colour": "Kolor", "Choose": "Wybierz", "Line": "Linia", "Opacity": "Krycie", "Width": "Grubość", "Reset": "Przywróć",
+    "(opacity is simulated - install Pillow for real transparency)":
+        "(krycie jest udawane; prawdziwe wymaga biblioteki Pillow)",
+    # statystyki
+    "Overview": "Przegląd", "Races": "Wyścigi", "Tracks": "Tory", "Lap records": "Rekordy okrążeń", "Disk space": "Miejsce na dysku",
+    "Pick a race above": "Wybierz wyścig powyżej", "Location / kind": "Miejsce / rodzaj",
+    "Reading the game's result files": "Czytam pliki wyników z gry",
+    "Reading result files… {#}/{#}": "Czytam pliki wyników… {}/{}",
+    "{#} result files, {#} sessions you drove in{}": "Pliki wyników: {}, sesje z Twoim udziałem: {}{}",
+    "Measuring folders": "Mierzę foldery", "Review & remove": "Przejrzyj i usuń",
+    "LMU result folder not found (UserData/Log/Results)": "Nie znaleziono folderu wyników LMU (UserData/Log/Results)",
+    "{#} races between {} and {}: {#} class wins and {#} podiums.{}":
+        "Wyścigi od {2} do {3}: {1}, wygrane w klasie: {4}, podia: {5}.{6}",
+    "No races for these filters": "Brak wyścigów dla tych filtrów", "Clear filters": "Wyczyść filtry", "Reload": "Wczytaj ponownie",
+    "Selected: {#} files · {}": "Wybrano plików: {} · {}",
+    "Best lap and best sectors from every session (practice, qualifying, race). Ideal = sum of best sectors; 'to gain' = "
+    "record − ideal":
+        "Najlepsze okrążenie i sektory ze wszystkich sesji (trening, kwalifikacje, wyścig). Ideał = suma najlepszych "
+        "sektorów; 'do zysku' = rekord − ideał",
+    "Double-click a row to open its folder": "Dwuklik w wiersz otwiera folder",
+    "Free space: telemetry that is already analysed or imported":
+        "Zwolnij miejsce: telemetria już przeanalizowana albo zaimportowana",
+    "Files go to the Recycle Bin (you can restore them). Files changed in the last 15 minutes and game files still being "
+    "written (.wal) are never offered":
+        "Pliki trafiają do Kosza (można je przywrócić). Pliki zmienione w ostatnich 15 minutach i pliki, które gra jeszcze "
+        "zapisuje (.wal), nie są proponowane",
+    "No finished races": "Brak ukończonych wyścigów", "No sector data": "Brak danych sektorów",
+    "+{#} s  ({#} races)": "+{} s  (wyścigi: {})",
+    "{}: select what to move to the Recycle Bin (all selected; Ctrl/Shift-click to change)":
+        "{}: wybierz, co przenieść do Kosza (zaznaczone wszystko; zmiana: Ctrl/Shift + klik)",
+    "Move to Recycle Bin": "Przenieś do Kosza",
+    "Move {#} files ({}) to the Recycle Bin?{}\n\nYou can restore them from the Recycle Bin until it is emptied":
+        "Przenieść do Kosza pliki: {} ({})?{}\n\nMożna je przywrócić, dopóki Kosz nie zostanie opróżniony",
+    # inzynier setupu
+    "Setup engineer": "Inżynier setupu", "Rain versions": "Wersje na deszcz",
+    "Analysing handling of all your sessions on this track": "Analizuję prowadzenie auta we wszystkich sesjach na tym torze",
+    "Based on {#} sessions ({#} fastest laps, {#} corner passes) with “{}”, best {}.  Balance = front minus rear tyre slip "
+    "angle [°]: + understeer, − oversteer; target is neutral to slightly understeer.  Double-click a row to turn the "
+    "change on/off, then “Save new setup”.{}":
+        "Na podstawie sesji: {} (szybkie okrążenia: {}, przejazdy zakrętów: {}) z „{}”, najlepsze {}.  Balans = kąt znoszenia "
+        "przód minus tył [°]: + podsterowność, − nadsterowność; cel: neutralnie albo lekko podsterownie.  Dwuklik w "
+        "wiersz włącza lub wyłącza zmianę, potem „Zapisz nowy setup”.{}",
+    "Saved: {}\n\nIn the game: Garage → Setup → Load. Drive a few laps with it and come back here - the history table "
+    "compares the balance before / after":
+        "Zapisano: {}\n\nW grze: Garage → Setup → Load. Przejedź kilka okrążeń i wróć tutaj: tabela historii porówna "
+        "balans przed i po",
+    "No changes selected (double-click a row to turn it on)": "Nie wybrano zmian (dwuklik w wiersz ją włącza)",
+    "LMU Settings folder not found": "Nie znaleziono folderu Settings gry LMU", "Save new setup": "Zapisz nowy setup",
+    "Base: {}": "Baza: {}", "Base: {}\n\n{}\n\nSave as a new setup in\n{}?": "Baza: {}\n\n{}\n\nZapisać jako nowy setup w\n{}?",
+    "Pick a setup first": "Najpierw wybierz setup",
+    "Saved: {}\n\nIn the game: Garage → Setup → Load, and pick WET tyres":
+        "Zapisano: {}\n\nW grze: Garage → Setup → Load i wybierz opony WET",
+    "Setup history on this track (before / after)": "Historia setupów na tym torze (przed / po)",
+    "Could not build recommendations: {}: {}": "Nie udało się przygotować zaleceń: {}: {}",
+    "No wet setups exist for this car, so these are built from your dry setup with standard wet-weather rules. DAMP = wet "
+    "patches / drying track, WET = full rain. Values marked ≈ are not in any saved setup - check them in the garage":
+        "To auto nie ma setupów na mokro, więc powstają z Twojego suchego według zwykłych zasad na deszcz. DAMP = mokre "
+        "plamy / schnący tor, WET = pełny deszcz. Wartości ze znakiem ≈ nie występują w żadnym zapisanym setupie, "
+        "sprawdź je w garażu",
+    "Save WET": "Zapisz WET", "Save DAMP": "Zapisz DAMP",
+    # postep
+    "Progress": "Postęp", "Generate class analysis": "Przygotuj analizę klasy",
+    "BEST LAP PER SESSION": "NAJLEPSZE OKRĄŻENIE W SESJI", "personal best": "rekord życiowy",
+    "fastest in class (session)": "najszybszy w klasie (sesja)", "WHAT TO IMPROVE": "CO POPRAWIĆ", "SECTORS": "SEKTORY",
+    "SESSIONS": "SESJE", "No sessions": "Brak sesji",
+    "{} · {}: no sessions in the game's result files (they are in UserData/Log/Results)":
+        "{} · {}: brak sesji w plikach wyników z gry (są w UserData/Log/Results)",
+    "{}  ·  {}   —   {#} sessions ({#} races), {#} laps, from the game's result files":
+        "{}  ·  {}   —   sesje: {} (wyścigi: {}), okrążenia: {}, z plików wyników gry",
+    "Could not read the result files: {}": "Nie udało się odczytać plików wyników: {}",
+    "IDEAL LAP (BEST SECTORS)": "IDEALNE OKRĄŻENIE", "AVG BEST, LAST {#}": "ŚREDNIA Z OSTATNICH {}",
+    "GAP TO CLASS FASTEST": "STRATA DO LIDERA", "CONSISTENCY ({})": "RÓWNOŚĆ ({})",
+    "CONSISTENCY (Σ)": "RÓWNOŚĆ (Σ)", "CLASS BEST SEEN": "REKORD KLASY",
+    "Your best": "Twój najlepszy", "Class best seen": "Najlepszy w klasie", "Avg gap (last {#})": "Śr. strata (ost. {})",
+    "{} s left in your best lap": "{} s zapasu w najlepszym okr.", "{} s vs first {#} sessions": "{} s do pierwszych {}",
+    "was {}% at the start": "na początku {}%", "recent sessions": "ostatnie sesje",
+    "needs ≥{#} cars in class": "potrzeba ≥{} aut w klasie", "clean laps within {#}% of best": "czyste okr. do {}%",
+    "CORNERS (TELEMETRY)": "ZAKRĘTY (TELEMETRIA)", "FROM YOUR TIMES": "Z TWOICH CZASÓW", "vs {}": "vs {}",
+    "Analyzing the telemetry of your sessions in this class (usually under a minute) - the corners where you lose time "
+    "will appear here":
+        "Analizuję telemetrię Twoich sesji w tej klasie (zwykle poniżej minuty). Tu pojawią się zakręty, w których tracisz czas",
+    "No telemetry analysis for this class yet. Generate it to see which corners cost you the most and why":
+        "Nie ma jeszcze analizy telemetrii tej klasy. Przygotuj ją, żeby zobaczyć, które zakręty kosztują Cię najwięcej i dlaczego",
+    "No corner where you lose time to the fastest in your class - or no rival faster than you in the recordings":
+        "Nie ma zakrętu, w którym tracisz do najszybszych w klasie, albo w nagraniach nie ma nikogo szybszego",
+    "Most time is lost in sector {#}: on average {} s to the class's best sector - start there":
+        "Najwięcej tracisz w sektorze {}: średnio {} s do najlepszego sektora w klasie. Zacznij od niego",
+    "Your best sectors add up to {} s less than your best lap - you have already driven each part faster; put it into one lap":
+        "Twoje najlepsze sektory dają razem {} s mniej niż najlepsze okrążenie. Każdą część masz już pojechaną szybciej, "
+        "teraz złóż to w jedno okrążenie",
+    "Lap-to-lap spread is {} s (σ of clean laps) - consistency first: same braking points every lap":
+        "Rozrzut okrążeń to {} s (σ czystych okrążeń). Najpierw równość: te same punkty hamowania na każdym okrążeniu",
+    "You are getting closer to the front: gap to the fastest in class went from {}% to {}%":
+        "Zbliżasz się do czołówki: strata do najszybszego w klasie spadła z {}% do {}%",
+    "The gap to the fastest in class grew from {}% to {}% - check what changed (setup, car, conditions)":
+        "Strata do najszybszego w klasie wzrosła z {}% do {}%. Sprawdź, co się zmieniło (setup, auto, warunki)",
+    "{} in which you drove this class: progress from the game's results + your best laps vs the fastest in the class":
+        "{} z Twoją jazdą w tej klasie: postęp z wyników gry + Twoje najlepsze okrążenia na tle najszybszych w klasie",
+    "unknown class": "nieznana klasa",
+    # inzynier setupu
+    "{#} sessions, last {}": "sesje: {}, ostatnia {}", "Balance by corner type": "Balans według typu zakrętu",
+    "Driving style": "Styl jazdy", "No change needed": "Bez zmian", "balance is within the target everywhere":
+        "balans wszędzie mieści się w celu",
+    "{#} of these are LMU game recordings: balance estimated from steering vs lateral g, calibrated on your app recordings":
+        "Z tego {} to nagrania z gry LMU: balans oszacowany ze skrętu i przeciążenia bocznego, skalibrowany na nagraniach "
+        "z aplikacji",
+    "Deep trail braking: still on the brake for {}% of the apex in slow/medium corners - you rotate the car on the brakes":
+        "Głębokie dohamowanie: hamulec jeszcze przez {}% szczytu w wolnych i średnich zakrętach, obracasz auto hamulcem",
+    "Moderate trail braking: on the brake for {}% of the apex in slow/medium corners":
+        "Umiarkowane dohamowanie: hamulec przez {}% szczytu w wolnych i średnich zakrętach",
+    "Light trail braking: on the brake for {}% of the apex in slow/medium corners":
+        "Lekkie dohamowanie: hamulec przez {}% szczytu w wolnych i średnich zakrętach",
+    "Brake released before the apex (V-style: brake straight, then turn)":
+        "Hamulec puszczony przed szczytem (styl V: hamowanie na wprost, potem skręt)",
+    "Throttle mid-corner: {}% on average": "Gaz w środku zakrętu: średnio {}%",
+    "Throttle mid-corner: {}% on average - early on the power": "Gaz w środku zakrętu: średnio {}%, wcześnie na gazie",
+    "TC works {}% of the exit phase": "TC działa przez {}% wyjścia z zakrętu",
+    "TC works {}% of the exit phase - aggressive on the throttle / car lacks traction":
+        "TC działa przez {}% wyjścia z zakrętu: ostro z gazem albo autu brakuje trakcji",
+    "TC barely works on exit - traction is fine": "TC prawie nie działa na wyjściu, trakcja jest dobra",
+    "Driving: entry understeer with no trail braking - carry a little brake to the apex to load the front; this may fix it "
+    "without a setup change":
+        "Jazda: podsterowność na wejściu bez dohamowania. Dociągnij odrobinę hamulca do szczytu, żeby dociążyć przód; "
+        "to może wystarczyć bez zmiany setupu",
+    "Driving: TC is busy on exit - try a later, more progressive throttle ramp before adding TC":
+        "Jazda: TC dużo pracuje na wyjściu. Zanim dodasz TC, spróbuj wchodzić w gaz później i płynniej",
+    "Driving: TC is busy on exit and the rear steps out - try a later, more progressive throttle ramp before adding TC":
+        "Jazda: TC dużo pracuje na wyjściu i ucieka tył. Zanim dodasz TC, spróbuj wchodzić w gaz później i płynniej",
+    # pilot, asystent, widok hamowania
+    "auto — follow the game": "auto — jak w grze", "auto": "auto", "nothing": "nic", "one beep": "jeden sygnał",
+    "countdown: beep, beep, BEEP": "odliczanie: pip, pip, PIP", "Polish": "polski", "Zone": "Strefa",
+    "Brake at [m]": "Hamuj na [m]", "To apex [m]": "Do szczytu [m]", "Speed [km/h]": "Prędkość [km/h]",
+    "Force": "Siła", "Callout": "Komunikat", "speed ~{#} Hz": "prędkość ~{} Hz",
+    "Callouts from: {}": "Komunikaty z: {}", "{#} zones": "strefy: {}", "from brake pedal": "z pedału hamulca",
+    "from speed trace (~{#} Hz)": "z przebiegu prędkości (~{} Hz)", "voice: Polish": "głos: polski",
+    "voice: English": "głos: angielski", "(no earlier sessions)": "(brak wcześniejszych sesji)",
+    "{} (callouts)": "{} (komunikaty)", "{} (assist)": "{} (asystent)", "assist": "asystent",
+    "assist brakes here": "tu hamuje asystent", "brake here": "tu hamuj", "apex": "szczyt",
+    "boards: metres to the apex": "tablice: metry do szczytu", "wheel / drag = zoom": "kółko / przeciągnij = zoom",
+    "BRAKE (solid)": "HAMULEC (ciągła)", "THROTTLE (dashed)": "GAZ (przerywana)",
+    "H{#}: brake at {#} m, apex {#} m, {#} → {#} km/h, {}": "H{}: hamuj na {} m, szczyt {} m, {} → {} km/h, {}",
+    "comparing {#} session(s)": "porównanie z {1} {1|sesją|sesjami|sesjami}",
+    "reference has speed only": "wzór ma tylko prędkość", "Pick a braking zone": "Wybierz strefę hamowania",
+    "Click a braking zone on the left": "Kliknij strefę hamowania po lewej",
+    "Looking for reference laps on {}… (first time can take ~{#} min)": "Szukam okrążeń wzorcowych na {}… (pierwszy raz do ~{} min)",
+    "{#} reference laps": "okrążenia wzorcowe: {}", "No reference laps: {}": "Brak okrążeń wzorcowych: {}",
+    "add to my pedal (LMU Alternative Brake = vJoy)": "dodaj do mojego pedału (LMU Alternative Brake = vJoy)",
+    "merge (LMU Brake = vJoy, my pedal read by this app)": "połącz (LMU Brake = vJoy, mój pedał czyta aplikacja)",
+    "vJoy: not installed": "vJoy: nie zainstalowany", "pedal: not detected": "pedał: nie wykryto",
+    "pedal: controller {#} axis {}": "pedał: kontroler {} oś {}",
+    "Setup once: {#}) install vJoy ({}). {#}) LMU → Settings → Controls → Brake: add the vJoy axis as the ALTERNATIVE brake "
+    "(keep your pedal as the main one) — use Test pulse while assigning. {#}) Pick a track, a reference lap and zones, "
+    "press Start, then drive an offline practice session. If LMU ignores the alternative binding, use merge mode: bind "
+    "Brake to vJoy only and detect your pedal here (the assist must then run for your brake to work)":
+        "Jednorazowe ustawienie: {}) zainstaluj vJoy ({}). {}) LMU → Settings → Controls → Brake: dodaj oś vJoy jako "
+        "ALTERNATYWNY hamulec (Twój pedał zostaje główny); przy przypisywaniu użyj impulsu testowego. {}) Wybierz tor, "
+        "okrążenie wzorcowe i strefy, włącz asystenta i jedź trening offline. Jeśli LMU pomija przypisanie alternatywne, "
+        "użyj trybu łączenia: przypisz Brake tylko do vJoy i wykryj tu swój pedał (wtedy hamulec działa tylko przy "
+        "włączonym asystencie)",
+})
 
 # "race 24.12 18:30" - sesja z data, wszedzie zapisana tak samo
 for _en in ("practice", "quali", "race", "warmup", "testday"):

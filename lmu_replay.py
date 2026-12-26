@@ -50,9 +50,9 @@ class ReplayBar(ttk.Frame):
         cb.bind("<<ComboboxSelected>>", lambda e: on_option and on_option())
         self.pos = tk.DoubleVar()
         self.scale = ttk.Scale(row, variable=self.pos, from_=0, to=1, command=self._seek)
-        self.scale.pack(side="left", fill="x", expand=True)
         self.stop_btn = ttk.Button(row, text="✕", width=3, command=self.stop)
-        self.stop_btn.pack(side="left", padx=(6, 0))
+        self.stop_btn.pack(side="right", padx=(6, 0))
+        self.scale.pack(side="left", fill="x", expand=True)
         self.label = tk.Label(self, background=lmu_theme.CARD, foreground=lmu_theme.MUTED, anchor="w",
                               font=(FONT, 9), text="Two laps on the map, started together.")
         self.label.pack(fill="x", pady=(4, 0))

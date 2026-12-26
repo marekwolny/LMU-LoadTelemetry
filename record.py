@@ -119,7 +119,55 @@ class SessionWriter:
             json.dump(meta, f, ensure_ascii=False, indent=2)
         print(f"[REC] new file: {self.path}")
 
+    def player_class(self) -> str:
+        """Klasa auta gracza z metadanych (is_player, a online - po nazwie kierowcy)."""
+        vs = self.meta.get("vehicles") or []
+        pv = next((v for v in vs if v.get("is_player")), None)
+        if pv is None and self.meta.get("player"):
+            pv = next((v for v in vs if v.get("driver") == self.meta["player"]), None)
+        return (pv or {}).get("class") or ""
+
+    def note_player(self, v: dict) -> None:
+        """Auto gracza, ktorego nie bylo na liscie przy starcie nagrania (online)."""
+        vs = self.meta.setdefault("vehicles", [])
+        vs[:] = [x for x in vs if x.get("id") != v.get("id")]
+        vs.append({"id": v.get("id"), "driver": v.get("driver", ""), "vehicle": v.get("vehicle", ""),
+                   "class": v.get("class", ""), "is_player": True, "control": v.get("control")})
+        with open(self.meta_path, "w", encoding="utf-8") as f:
+            json.dump(self.meta, f, ensure_ascii=False, indent=2)
+
+    def setup_matches(self, text: str) -> tuple[bool, str]:
+        """Czy setup jest od auta, ktorym jedziesz. Online gra nie odswieza TempModFile.svm,
+        wiec zostaje w nim setup z poprzedniej jazdy (np. innej klasy)."""
+        cls = self.player_class()
+        m = re.search(r'^VehicleClassSetting="?([^"\r\n]*)', text, re.M)
+        veh = m.group(1) if m else ""
+        if not cls or not veh:
+            return True, veh
+        norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
+        tokens = {norm(t) for t in re.split(r"[\s_]+", veh)} | {norm(veh)}
+        if norm(cls) in tokens or norm(cls) in norm(veh):
+            return True, veh
+        # odrzuc tylko, gdy setup wprost nalezy do INNEJ znanej klasy (nieznany format = zapisz)
+        known = {"hypercar", "lmh", "lmdh", "lmp2", "lmp3", "gte", "lmgte", "lmgt3", "gt3"}
+        ctoks = {norm(t) for t in re.split(r"[\s_]+", cls)} | {norm(cls)}
+        if ctoks & known & tokens:
+            return True, veh
+        return not (tokens & known), veh
+
     def add_setup(self, text: str, wall: float, session_et: float) -> None:
+        ok, veh = self.setup_matches(text)
+        if not ok:
+            msg = (f"setup is for '{veh}', but you drive class '{self.player_class()}' "
+                   "(stale TempModFile.svm, e.g. online) - not saved")
+            if self.meta.get("setup_warning") != msg:
+                self.meta["setup_warning"] = msg
+                with open(self.meta_path, "w", encoding="utf-8") as f:
+                    json.dump(self.meta, f, ensure_ascii=False, indent=2)
+                print(f"[REC] WARNING: {msg}")
+            self.last_setup_text = text
+            return
+        self.meta.pop("setup_warning", None)
         n = len(self.setups) + 1
         fname = f"{self.name}.setup{n}.svm"
         with open(os.path.join(self.out_dir, fname), "w", encoding="utf-8") as f:
@@ -180,7 +228,10 @@ CHASSIS_FIELDS = (["wall", "session_et", "car_et", "lap", "lap_dist", "speed", "
                    "abs_active"]
                   + [f"{w}_{k}" for w in WHEELS for k in
                      ("load", "defl", "rh", "grip", "slip", "lat_f", "lon_f", "t_in", "t_mid",
-                      "t_out", "carcass", "press", "brake_t", "camber", "wear")])
+                      "t_out", "carcass", "press", "brake_t", "camber", "wear")]
+                  # predkosc kola (blokady / buksowanie): obroty [rad/s], predkosc wzdluzna
+                  # nad ziemia [m/s], promien statyczny [m], cisnienie hamulca [0-1]
+                  + [f"{w}_{k}" for w in WHEELS for k in ("rot", "lon_gv", "radius", "brake_p")])
 
 
 def chassis_row(t, sc, wall: float) -> list:
@@ -204,6 +255,10 @@ def chassis_row(t, sc, wall: float) -> list:
                 float(w.mGripFract), slip, float(w.mLateralForce), float(w.mLongitudinalForce),
                 t_in, tm, t_out, float(w.mTireCarcassTemperature) - 273.15, float(w.mPressure),
                 float(w.mBrakeTemp) - 273.15, float(w.mCamber), float(w.mWear)]
+    for i in range(4):
+        w = t.mWheel[i]
+        row += [float(w.mRotation), float(w.mLongitudinalGroundVel),
+                int(w.mStaticUndeflectedRadius) / 100.0, float(w.mBrakePressure)]
     return row
 
 
@@ -279,11 +334,45 @@ class WeatherWriter:
 class LapWatch:
     """Zdarzenie [LAP] {json} po kazdym okrazeniu Twojego auta - dla inzyniera glosowego / panelu VR."""
 
+    WAIT = 1.0      # s za linia: czas okrazenia i miejsce przychodza ze scoringiem (~5 razy/s), po telemetrii
+
     def __init__(self):
         self.lap = None
         self.start = None          # (paliwo, energia) na starcie okrazenia
         self.from_pit = False
         self.pitted = False
+        self.pending = None        # (zdarzenie, chwila przeciecia linii)
+        self.cars = {}             # auto -> {"starts": {okrazenie: chwila startu}, "pit", "stops", "since"}
+
+    def _follow(self, vs) -> None:
+        """Rywale: kiedy zaczynali okrazenia i ile razy byli w alei."""
+        for v in vs:
+            c = self.cars.get(v["id"])
+            if c is None:
+                c = self.cars[v["id"]] = {"starts": {}, "pit": v["in_pits"], "stops": 0, "since": v["lap"]}
+            if v["lap"] not in c["starts"]:
+                c["starts"][v["lap"]] = v["lap_start_et"]
+                for old in sorted(c["starts"])[:-4]:
+                    del c["starts"][old]
+            if v["in_pits"] and not c["pit"]:
+                c["stops"], c["since"] = c["stops"] + 1, v["lap"]
+            c["pit"] = v["in_pits"]
+
+    def rivals(self, me: dict, vs) -> list[dict]:
+        """Auta tej samej klasy: gap [s] na ostatniej wspolnej linii mety, dodatni = za Toba."""
+        mine = self.cars[me["id"]]["starts"]
+        out = []
+        for v in vs:
+            if v["id"] == me["id"] or v["class"] != me["class"]:
+                continue
+            c = self.cars[v["id"]]
+            both = [n for n in mine if n in c["starts"]]
+            if not both or abs(v["lap"] - me["lap"]) > 1:
+                continue
+            n = max(both)
+            out.append({"n": v["driver"], "gap": round(c["starts"][n] - mine[n], 2), "stops": c["stops"],
+                        "stint": v["lap"] - c["since"], "pit": v["in_pits"]})
+        return sorted(out, key=lambda r: r["gap"])
 
     def poll(self, sm, vs) -> None:
         tel = sm.telemetry
@@ -294,6 +383,15 @@ class LapWatch:
             pv = next((v for v in vs if v["is_player"]), None)
         if pv is None:
             return
+        self._follow(vs)
+        sc = sm.scoring.scoringInfo
+        now = float(sc.mCurrentET)
+        if self.pending and now - self.pending[1] >= self.WAIT:
+            ev, self.pending = self.pending[0], None
+            ev.update(time=pv["last_lap"], best=pv["best_lap"], place=pv["place"], done=pv["laps_done"])
+            if ev["session"] == "race":
+                ev["rivals"] = self.rivals(pv, vs)
+            print("[LAP] " + json.dumps(ev, ensure_ascii=False), flush=True)
         fuel, ve = pv["fuel"], pv["virtual_energy"]
         if pv["in_pits"]:
             self.pitted = True
@@ -304,19 +402,18 @@ class LapWatch:
             if fuel > (self.start[0] or 0) + 0.5:          # tankowanie
                 self.start, self.from_pit = (fuel, ve), True
             return
-        sc = sm.scoring.scoringInfo
         f0, e0 = self.start
         ev = {
-            "lap": self.lap, "time": pv["last_lap"], "best": pv["best_lap"],
+            "lap": self.lap,
             "fuel": fuel, "fuel_used": (f0 - fuel) if f0 is not None else None,
             "ve": ve, "ve_used": (e0 - ve) if e0 is not None else None,
-            "out_lap": self.from_pit, "in_lap": self.pitted and not self.from_pit,
-            "invalid": pv["lap_invalid"], "place": pv["place"], "driver": pv["driver"],
+            "out_lap": self.from_pit, "in_lap": self.pitted and not self.from_pit, "in_pits": pv["in_pits"],
+            "invalid": pv["lap_invalid"], "driver": pv["driver"],
             "session": SESSION_NAMES.get(int(sc.mSession), str(int(sc.mSession))),
-            "et": float(sc.mCurrentET), "end_et": float(sc.mEndET), "max_laps": int(sc.mMaxLaps),
-            "track_len": float(sc.mLapDist),
+            "et": now, "end_et": float(sc.mEndET), "max_laps": int(sc.mMaxLaps),
+            "track": txt(sc.mTrackName), "track_len": float(sc.mLapDist), "tank": player_tank(sm),
         }
-        print("[LAP] " + json.dumps(ev, ensure_ascii=False), flush=True)
+        self.pending = (ev, now)
         self.lap, self.start = pv["lap"], (fuel, ve)
         self.from_pit, self.pitted = pv["in_pits"], pv["in_pits"]
 
@@ -337,9 +434,13 @@ class SetupWatch:
         if not self.src or writer is None or (not force and now < self.next):
             return
         self.next = now + 2.0
+        if not writer.player_class():
+            # online gracz pojawia sie na liscie aut z opoznieniem - bez klasy nie da sie
+            # sprawdzic, czy TempModFile.svm jest od tego auta; poczekaj (ponow przy nastepnym poll)
+            return
         try:
             mt = os.path.getmtime(self.src)
-            if not force and mt == self.mtime:
+            if not force and mt == self.mtime and writer.setups:
                 return
             self.mtime = mt
             with open(self.src, encoding="utf-8", errors="ignore") as f:
@@ -377,7 +478,17 @@ def build_meta(sm, wall: float) -> dict:
         "player": txt(sc.mPlayerName),
         "server": txt(sc.mServerName),
         "vehicles": veh,
+        "fuel_capacity": player_tank(sm),
     }
+
+
+def player_tank(sm) -> float | None:
+    """Pojemnosc baku Twojego auta [L]."""
+    tel = sm.telemetry
+    if not tel.playerHasVehicle or tel.playerVehicleIdx >= min(tel.activeVehicles, L.MAX_VEHICLES):
+        return None
+    tank = float(tel.telemInfo[tel.playerVehicleIdx].mFuelCapacity)
+    return round(tank, 2) if 1 < tank < 1000 else None
 
 
 def row_from_vehicle(v: dict, sm, wall: float) -> dict:
@@ -479,6 +590,7 @@ def vehicles_full(sm, seen=None):
             "track_edge": float(s.mTrackEdge) if s else None,
             "best_lap": float(s.mBestLapTime) if s else None,
             "last_lap": float(s.mLastLapTime) if s else None,
+            "laps_done": int(s.mTotalLaps) if s else None,
             "throttle": float(t.mUnfilteredThrottle),
             "brake": float(t.mUnfilteredBrake),
             "steering": float(t.mUnfilteredSteering),
@@ -586,6 +698,31 @@ def run_dump(path: str, out_dir: str, frames: int) -> int:
     return 0
 
 
+def plugins_enabled() -> bool | None:
+    """'Enable external plugins' z Settings.JSON gry (None = nie da sie odczytac)."""
+    try:
+        import lmu_setup
+        d = lmu_setup.player_dir()
+        cfg = json.loads((d / "Settings.JSON").read_text(encoding="utf-8", errors="ignore"))
+    except Exception:
+        return None
+    for sec in cfg.values():
+        if isinstance(sec, dict) and "Enable external plugins" in sec:
+            return bool(sec["Enable external plugins"])
+    return None
+
+
+def _warn_plugins_off() -> None:
+    """Bez eventow LMU nie wystawia LMU_Data (mapowanie jest puste) - zwykle plugins off."""
+    if plugins_enabled() is False:
+        print("[REC] PLUGINS OFF: 'Enable external plugins' is off in the game's Settings.JSON "
+              "(game updates can reset it). Turn on Settings > Gameplay > Enable external plugins "
+              "and restart LMU.")
+    else:
+        print("[REC] PLUGINS OFF?: the game is not publishing LMU_Data. Check Settings > Gameplay > "
+              "Enable external plugins and restart LMU.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Logs telemetry of all LMU cars")
     ap.add_argument("--out", default="records", help="output folder")
@@ -626,6 +763,8 @@ def main(argv=None) -> int:
               "(external plugins).")
         return 2
     print(f"[REC] connected to LMU_Data (events: {'yes' if shm.has_events else 'no, polling'})")
+    if not shm.has_events:
+        _warn_plugins_off()
     if args.probe_seconds > 0:
         try:
             return run_probe(shm, args.probe_seconds)
@@ -726,6 +865,8 @@ def main(argv=None) -> int:
                 car_sig[v["id"]] = csig
                 writer.write(row_from_vehicle(v, sm, now))
             pv = next((v for v in vs if v["slot"] == int(sm.telemetry.playerVehicleIdx)), None)
+            if pv and pv.get("class") and not writer.player_class():
+                writer.note_player(pv)
             writer.chassis.write(sm, now, pv["lap_dist"] if pv else None)
             writer.weather.poll(sm, now)
             setup_watch.poll(writer, float(sc.mCurrentET), now)

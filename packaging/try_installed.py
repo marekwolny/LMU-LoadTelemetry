@@ -1,6 +1,7 @@
 """Proba zainstalowanej aplikacji na Windows (CI): instalacja, praca w tle, automatyczna aktualizacja.
 
-Oczekuje w dist/ instalatora biezacej wersji, a w dist/newer/ instalatora "99.0.0" z dodatkowym plikiem.
+Oczekuje w dist/ instalatora biezacej wersji, w dist/newer/ instalatora "99.0.0" z dodatkowym plikiem,
+a w dist/published/ instalatora z ostatniego wydania.
 UWAGA: instaluje i odinstalowuje aplikacje na tym komputerze.
 """
 
@@ -12,6 +13,7 @@ import hashlib
 import http.server
 import json
 import os
+import pickle
 import shutil
 import subprocess
 import sys
@@ -87,6 +89,8 @@ def run(*args):
 # --- dane z "wczesniejszej wersji" w osobnym folderze
 data = Path(tempfile.mkdtemp()) / "Stare nagrania ąę"
 shutil.copytree(ROOT / "records_demo", data / "records")
+for f in list((data / "records").iterdir()):        # drugie nagranie z tego samego toru
+    shutil.copy(f, f.with_name(f.name.replace("20261103", "20261104")))
 (data / "lmu_app_settings.json").write_text('{"player": "Tester"}', encoding="utf-8")
 HOME.mkdir(parents=True, exist_ok=True)
 (HOME / "data_folder.txt").write_text(str(data), encoding="utf-8")
@@ -94,8 +98,13 @@ before = {p.name: p.read_bytes() for p in (data / "records").iterdir()}
 rec = next((data / "records").glob("*.csv.gz"))
 
 setup = ROOT / "dist" / f"LMU-LoadTelemetry-Setup-{VERSION}.exe"
+built = (ROOT / "dist" / NAME / f"{NAME}.exe").read_bytes()
+# najpierw opublikowane wydanie, na nie ta wersja: tak instaluje ja uzytkownik, takze przy tym samym numerze
+for old in (ROOT / "dist" / "published").glob("LMU-LoadTelemetry-Setup-*.exe"):
+    subprocess.run([old, *SILENT], check=True, timeout=180)
+    wait(f"published {old.name} installed", lambda: EXE.exists() and EXE.read_bytes() != built, 5)
 subprocess.run([setup, *SILENT], check=True, timeout=180)
-wait("installed", lambda: installed_version() == VERSION and EXE.exists() and not NEW_FILE.exists(), 5)
+wait("installed", lambda: installed_version() == VERSION and EXE.read_bytes() == built and not NEW_FILE.exists(), 5)
 for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "python/LICENSE.txt"):
     assert (EXE.parent / "_internal" / "licenses" / name).exists(), name
 
@@ -103,10 +112,26 @@ for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "python/LICENSE.txt"):
 p = run("analyze.py", rec, "--out", data / "analysis" / "x")
 assert p.returncode == 0 and p.stdout.strip(), "analysis"
 assert (data / "analysis" / "x" / "report.html").exists(), "HTML report"
+# analiza toru: kilka nagran liczy sie w kilku procesach tego samego exe, zaden nie moze otworzyc okna
+p = run("track_analysis.py", "--track", "Demo Raceway (SYNTHETIC)", "--player", "Demo_Mid", "--out", data / "analysis" / "t")
+assert p.returncode == 0 and (data / "analysis" / "t" / "summary.json").exists(), "track analysis"
+assert not window(), "a background process opened a window"
+# proces liczacy w tle: tak okno czyta nagrania
+p = subprocess.run([EXE, "-u", "lmu_work.py"], capture_output=True, timeout=120, input=pickle.dumps(
+    ("lmu_laps", "cached", (str(rec), str(data / "analysis" / "_laps"), 4000.0))))
+print("--- lmu_work.py", p.returncode, len(p.stdout), p.stderr[-1500:], flush=True)
+ok, laps = pickle.loads(p.stdout)
+assert ok and laps, "background reader"
 p = run("to_motec.py", rec, "--out", data / "motec")
 assert p.returncode == 0 and "[OK]" in p.stdout, "MoTeC"
 p = run("record.py", "--probe-seconds", "1")
 assert "LMU" in p.stdout, "recorder output"
+# panele VR: okna sie otwieraja, a zamykaja same, gdy zniknie aplikacja (koniec wejscia)
+vr = subprocess.Popen([EXE, "-u", "vr_panel.py", "--demo", "--parent"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+for title in ("LMU VR Dash", "LMU VR Delta", "LMU VR Tyres", "LMU VR Car"):
+    wait(title, lambda: user32.FindWindowW("TkTopLevel", title), 20)
+vr.stdin.close()
+assert vr.wait(15) == 0, "VR panels"
 p = run("lmu_gamerec.py")
 assert "duckdb: ok" in p.stdout, "duckdb"
 

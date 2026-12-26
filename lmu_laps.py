@@ -67,8 +67,7 @@ class _Car:
         self.wait = None            # zamkniete okrazenie czekajace na oficjalny czas z gry
 
     def open(self, lap, start, et, fuel, ve):
-        self.cur = {"lap": lap, "start": start, "et0": et, "f0": fuel, "e0": ve, "f1": fuel, "e1": ve,
-                    "cross": {}, "prev": None, "dmin": None, "dmax": 0.0,
+        self.cur = {"lap": lap, "start": start, "et0": et, "f0": fuel, "e0": ve, "cross": {}, "prev": None, "dmin": None, "dmax": 0.0,
                     "pit_in": False, "pit_out": False, "invalid": False}
 
 
@@ -92,29 +91,34 @@ def scan_laps(path: Path, track_len: float, cuts: list[float]) -> dict:
         g_pit, g_inv, g_last = col("in_pits"), col("lap_invalid"), col("last_lap")
         g_fuel, g_ve = col("fuel"), col("virtual_energy")
         width = len(head)
+        i_lap, i_d, i_st, i_et = ix["lap"], ix["lap_dist"], ix["lap_start_et"], ix.get("car_et")
         for row in r:
             if len(row) < width:
                 continue
-            et = _f(g_et(row))
-            if et is None:
-                et = _f(g_set(row))
-            d, start = _f(g_d(row)), _f(g_st(row))
-            lap = _f(g_lap(row))
-            if et is None or d is None or start is None or lap is None:
-                continue
+            try:                                    # zwykly wiersz
+                et, d, start, lap = float(row[i_et]), float(row[i_d]), float(row[i_st]), float(row[i_lap])
+                ok = math.isfinite(et + d + start + lap)
+            except (TypeError, ValueError):
+                ok = False
+            if not ok:                              # puste pole albo NaN
+                et = _f(g_et(row))
+                if et is None:
+                    et = _f(g_set(row))
+                d, start, lap = _f(g_d(row)), _f(g_st(row)), _f(g_lap(row))
+                if et is None or d is None or start is None or lap is None:
+                    continue
             lap = int(lap)
             key = (g_car(row), g_drv(row))
             car = cars.get(key)
             if car is None:
                 car = cars[key] = _Car(g_drv(row), g_cls(row))
             c = car.cur
-            fuel, ve = _f(g_fuel(row)), _f(g_ve(row))
             if c is None or c["lap"] != lap or abs(c["start"] - start) > 1e-3:
+                fuel, ve = _f(g_fuel(row)), _f(g_ve(row))
                 if c is not None:
                     _close(car, start if start > c["start"] else et, fuel, ve, track_len, inner)
                 car.open(lap, start, et, fuel, ve)
                 c = car.cur
-            c["f1"], c["e1"] = fuel, ve
             # czas z gry pojawia sie ze scoringiem (5 Hz) - czytamy go sekunde po linii
             if car.wait is not None and et - start >= 1.0:
                 last = _f(g_last(row))
@@ -141,7 +145,8 @@ def scan_laps(path: Path, track_len: float, cuts: list[float]) -> dict:
                         if p[0] < cut <= d and i not in c["cross"]:
                             c["cross"][i] = p[1] + (et - p[1]) * (cut - p[0]) / (d - p[0])
                 c["prev"] = (d, et)
-                c["dmax"] = max(c["dmax"], d)
+                if d > c["dmax"]:
+                    c["dmax"] = d
     out = {}
     for car in cars.values():
         if car.wait is not None:

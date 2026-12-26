@@ -14,6 +14,7 @@ handling, a training plan and a voice race engineer for VR.
   (you can turn that off); run from source, it never does.
 - Everything happens in one window. The HTML report is optional.
 - **English or Polish**, **dark or light theme**: switch in the header.
+- **Long races**: stops, refuelling, tyres and driver swaps planned from your own laps, and updated live after every lap.
 - Your own driving too: tyre wear per stint, corner-by-corner consistency and driving technique.
 - Works with what you already use: TinyPedal brake zones, MoTeC `.ld` export (experimental), LMU's own telemetry files.
 
@@ -28,8 +29,9 @@ handling, a training plan and a voice race engineer for VR.
 | [![Stint & tyres](docs/screenshots/stint-tyres.png)](docs/screenshots/stint-tyres.png)<br>**Stint & tyres**: pace drop per lap, tread wear, tyre temperatures and laps left until a tyre change | [![Corner consistency](docs/screenshots/corner-consistency.png)](docs/screenshots/corner-consistency.png)<br>**Corner consistency**: every lap × every corner, coloured by the loss to your own best there |
 | [![Classes & cars](docs/screenshots/classes-cars.png)](docs/screenshots/classes-cars.png)<br>**Classes & cars**: best laps, gaps, sectors and ideal laps, separately for each class | [![Handling](docs/screenshots/handling.png)](docs/screenshots/handling.png)<br>**Handling**: understeer / oversteer, load transfer, tyres and ride height for entry, mid and exit, with setup hints |
 | [![Fuel](docs/screenshots/fuel-calculator.png)](docs/screenshots/fuel-calculator.png)<br>**Fuel**: real consumption per lap and how much to put in for qualifying or a race | [![HTML report](docs/screenshots/html-report.png)](docs/screenshots/html-report.png)<br>**HTML report**: a self-contained interactive page with zoom, tooltips and light/dark mode |
+| [![Race plan](docs/screenshots/race-plan.png)](docs/screenshots/race-plan.png)<br>**Race plan**: stops, pit windows, litres to add, tyres and drivers, with strategies compared by total time | [![Pit stops](docs/screenshots/pit-stops.png)](docs/screenshots/pit-stops.png)<br>**Pit stops**: what your stops really cost, and when everyone else stopped |
 
-> The screenshots show the app on **synthetic demo sessions** made by `docs/make_showcase.py`. The drivers,
+> The screenshots show the app on **synthetic demo sessions** made by `docs/make_showcase.py` (the race: `make_demo.py --race`). The drivers,
 > cars and tracks are made up; this is not real player data.
 
 If the tool helps you go faster, you can [buy me a coffee ☕](https://buymeacoffee.com/soa1marekd).
@@ -72,10 +74,10 @@ Everything lives in **one window**, and you browse results inside the app (no br
 - **Theme and language (header)**: **Dark theme** / **Light theme** and **Polski** / **English**. The window
   reopens in the same place; the choice is remembered. The HTML report and the AI brief stay in English.
 - **Viewer (right)**:
-  Screens are grouped in four: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
-  zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel) and **Laps** (Stint & tyres, Corner
-  consistency, Driving technique). Each group reopens the screen you used last:
-  - **Ranking**: positions, gap, average Δ braking / throttle; ☐/☑ selects which drivers
+  Screens are grouped in five: **Results** (Ranking, Classes & cars), **Driving** (Charts & map, Braking
+  zones, Training plan, AI brief), **Car** (Setup, Handling, Fuel), **Laps** (Stint & tyres, Corner
+  consistency, Driving technique) and **Race** (Race plan, Pit stops, Fuel saving). Each group reopens the screen you used last:
+  - **Ranking**: positions, gap, average Δ braking / throttle; the coloured square selects which drivers
     appear in the charts,
   - **Charts & map**: **time delta** (**Compare** X **vs** Y: where you gain or lose). A fixed
     bar at the top shows both drivers' times at the cursor (click on a chart pins the cursor,
@@ -106,6 +108,24 @@ Everything lives in **one window**, and you browse results inside the app (no br
     ("name + N changes" when modified). Compare with a setup from another session or a saved
     file (differences highlighted, **differences only**). For old recordings:
     **Assign setup from file…**. On a track row: your sessions + the setup from your best lap,
+  - **Setup engineer**: your sessions with chassis data on the track, grouped by the setup of the best
+    lap. For the chosen setup: balance (front − rear tyre slip) per slow / medium / fast corners × entry /
+    mid / exit, driving style (trail braking, mid-corner throttle, TC), one-click change proposals
+    (anti-roll bars, brake bias, diff, rake, wing, TC) with the reason and whether CDA Safe→Aggressive
+    goes the same way, plus tyre / ride notes. Double-click toggles a change, “Save new setup” writes a
+    copy of the original Settings file as `ENGn <name>.svm`. The history table = before / after.
+    Online LMU zeroes tyre loads and grip, so balance comes from slip angles; online sessions get their
+    setup from LMU's built-in telemetry (Import from game).
+    Game recordings (`*_game`) are included too: LMU's file has no slip angles, so balance comes from
+    steering (wheel angle − L·lateral g/v²), calibrated on your app recordings of the same car
+    (`analysis/_steer_calib.json`; LMP2 at Sebring: r = 0.86). Note: in LMU's telemetry “G Force Long”
+    is lateral and “G Force Lat” is longitudinal; lap distance is integrated from speed from each lap
+    event.
+  - **Rain versions** (“Rain versions…” in the Setup engineer tab): from a dry setup it writes
+    `DAMP <name>.svm` (damp / drying: wing +1, TC +1, less brake pressure, brake ducts closed a bit) and
+    `WET <name>.svm` (full rain: also softer anti-roll bars, springs and rebound, higher ride height, more
+    preload, less diff power lock). Pick wet tyres in the garage; hot pressure on wets ~29.5–30.5 psi
+    (Coach Dave Academy, LMP2).
   - **Handling**: from `*.chassis.csv.gz` (your car's chassis at 100 Hz: wheel loads,
     suspension deflection, ride height, tyre slip angles, temperatures, g-forces).
     For every corner (detected from track curvature), separately for entry / mid / exit:
@@ -125,13 +145,36 @@ Everything lives in **one window**, and you browse results inside the app (no br
     **Save setup with this fuel** writes a copy of the chosen setup with the fuel set
     (LMP2/LMP3: `FuelSetting`, litres = index + 5; Hypercar/GT3: `VirtualEnergySetting` in %)
     into `Settings/<track>`. In the game: Garage → Setup → Load,
+  - **Race** group, for races with refuelling:
+    *Race plan*: number of stops, the lap and window for each, litres to add, tyre changes and who drives.
+    Compares strategies by total race time (with and without tyre changes, and one stop fewer if you save
+    fuel). Pace, consumption, pit lane loss, refuelling rate and tyre change time come from your
+    recordings (grey); values nobody has measured yet are assumptions (orange) until your first recorded
+    stop, or until you type your own. Drivers can have their own pace and consumption: `Anna, Jan 1:46.5 5.1`.
+    *Pit stops*: every stop you made on this track with this car, split into standing time, refuelling,
+    tyres and pit lane loss, and the stops of all cars in the session.
+    *Fuel saving*: which corners save the most fuel for the least time, from your own thrifty and thirsty laps.
+    **read pit time and weather from the game** (off by default) asks the running game on this PC
+    (`127.0.0.1:6397`) for its pit stop estimate, rain forecast and tyre stock. It only reads. This interface
+    is unofficial and may change with a game update,
   - **VR: voice engineer + VR panel**: while recording, the recorder emits a `[LAP]` event
     after each of your laps. The **voice engineer** switch reads out: lap time, gap to your
-    best, how many laps your fuel/energy lasts and, in a timed race, how much is missing to
-    the finish and how much to save per lap. Voice: Windows (System.Speech), an English voice
-    if one is installed, otherwise the system default. **VR panel** = a black window with large
-    values you can pin in your headset via OpenKneeboard ("Window capture" tab → window
-    "LMU VR Panel"),
+    best, how many laps your fuel/energy lasts and, in a race, stops left, when the pit window opens,
+    when to box, how much to add, how much to save per lap to skip a stop, and your position in class
+    after a stop. Voice: Windows (System.Speech), an English voice
+    if one is installed, otherwise the system default. **VR panels → Strategy panel** = a black window with
+    large values from the same events, window "LMU VR Panel",
+  - **VR panels: live telemetry in the headset** (`vr_panel.py`, no recording needed, no second app).
+    Four windows for OpenKneeboard: *LMU VR Dash* (shift lights, gear, speed, rpm, pedals, brake bias, TC/ABS and
+    a 10 s trace with the lap you chase as dashed lines), *LMU VR Delta* (to the chosen lap, session, stint and
+    last lap), *LMU VR Tyres*, *LMU VR Car*. "Show the panels in
+    OpenKneeboard" adds them to the headset and turns off the TinyPedal windows there ("Undo" brings the previous
+    settings back); do not minimize the windows. "Show with sample data" helps to place them.
+    **Shift lights** use the best upshift rpm of your car: GT3 measured by Blamant, other cars calculated from
+    recordings; `~` marks a guess (no data for the car: just before the limiter). "Measure from my recordings"
+    calculates the cars you drive.
+    **Fastest laps**: history per track and class, and the lap for the delta. Load your own lap, any driver's lap
+    from a recording, a `.tplap` file or your TinyPedal laps; your faster lap takes over by itself,
   - **Corner line comparison**: when zoomed in, the map switches to a dark style: your line
     coloured brake / coast / full throttle, the rival as a white dashed line, markers
     ▲ braking, ● apex (minimum speed), ● full throttle with a description of the differences,
@@ -238,6 +281,7 @@ qualifying: when they brake, when they get back on the throttle and where on tra
 - **Live online**: 9–40 cars; rivals with `ctrl=2` have real, changing throttle/brake
   (confirmed with the probe and with qualifying/race recordings at Paul Ricard).
 - Demo without the game: `make_demo.py` + `analyze.py` (synthetic data, marked in the report).
+  `make_demo.py --race --laps 28` adds a race with pit stops.
 - The offline app (`lmu_app.py`) and per-track analysis (`track_analysis.py`) work.
 
 **To be confirmed**
@@ -267,7 +311,8 @@ qualifying: when they brake, when they get back on the throttle and where on tra
 
 ## 2. Requirements
 
-- Windows + Python 3.11+ (the plain standard library is enough: **no `pip install`**).
+- Windows + Python 3.11+ (the standard library is enough).
+- Optional: `pip install pillow` — smooth (anti-aliased) charts and maps; without it the app draws exactly as before.
 - LMU installed and started **without** the `lmu-spoof` dummy running.
 - In LMU: `Settings → Gameplay → Enable external plugins` = on
   (your `Settings.JSON` already has `true`).
@@ -404,7 +449,13 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `track_analysis.py` | per-track analysis: 3 best laps + faster/sector filter |
 | `lmu_laps.py`, `lmu_laps_ui.py` | all laps: corner times, stints, tyre wear, weather + the Laps screens |
 | `lmu_i18n.py`, `lmu_i18n_pl.py` | Polish interface: translation at display time and its dictionary |
-| `lmu_nav.py` | the four groups and their screens |
+| `lmu_strategy.py`, `lmu_strategy_ui.py` | race plan, pit stops, fuel saving, live strategy + the Race screens |
+| `lmu_gameapi.py` | read-only questions to the running game: stop estimate, weather, tyre stock |
+| `vr_panel.py`, `lmu_live.py` | live VR panels (own process) and the values they show |
+| `lmu_vr_ui.py`, `lmu_refs.py` | "VR panels" window; fastest laps, history and the lap for the delta (`best_laps/`) |
+| `lmu_shift.py` | best upshift rpm per car: published, measured from recordings, or a guess |
+| `lmu_work.py` | reads recordings in separate low-priority processes, so the window stays smooth |
+| `lmu_nav.py` | the five groups and their screens |
 | `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
 | `lmu_replay.py` | replay of two laps on the track map |
 | `to_motec.py` | export of a session to MoTeC i2 (`.ld` + `.ldx`) |
@@ -488,6 +539,53 @@ If an LMU update changes the structure layout, verify the offsets on a fresh `LM
 - Optionally sending it to the Claude API could be added if you have `ANTHROPIC_API_KEY`;
   by default everything stays local.
 
+## 10b. Brake co-pilot (voice braking points)
+
+Button **Brake co-pilot** in the recording bar. Pick a track (or *auto — follow the game*),
+press **Start co-pilot** and drive: before every braking zone you hear where to brake,
+taken from the fastest valid recorded lap on that track (or your own best lap).
+
+- Callout = braking force + 50 m board + correction: `hard one fifty` (brake at the 150
+  board), `light one fifty late` (~140 m), `medium two hundred early` (~210–220 m).
+  A short beep marks the exact braking point.
+- Distances are measured from the braking point to the corner apex of the reference lap.
+  If they don't match the boards on a track, set **Board offset**.
+- Everything is prepared before driving: braking points, phrases and the voice (rendered
+  once to WAV with Windows speech, cached in `copilot_audio/`). While driving the co-pilot
+  only reads your lap distance and speed from `LMU_Data` and plays the ready sound
+  *(callout length + margin)* seconds before the braking point.
+- Force comes from the brake pedal peak when the lap has dense inputs (your laps, game
+  imports); for online rivals (~5 Hz) from the peak deceleration.
+- Invalid laps (track limits) are never used as the reference.
+- English voice by default; if a Polish voice (pl-PL) is installed in Windows, callouts
+  switch to Polish (`mocno 150`, `lekko 150 późno`).
+- **Preview lap (sound)** plays the reference lap's callouts without the game.
+
+CLI: `python copilot.py --track "Sebring International Raceway" --zones` (list),
+`--simulate` (preview), `--track auto` (live).
+
+## 10c. Brake assist (offline practice only)
+
+Button **Brake assist** in the recording bar. The car brakes like a reference lap at the
+braking zones you choose, so you can feel what the car and the wheel do in a corner
+without trying it 40 times. You keep steering.
+
+- Needs **vJoy** (virtual controller driver, install yourself):
+  [BrunnerInnovation vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases).
+- Reference = a lap with a real brake-pedal trace: your own laps and game imports. Online
+  rivals' pedals are too sparse (~5 Hz) to drive with. Pick the same car class you drive.
+- **Add to my pedal (recommended):** LMU → Controls → Brake: your pedal stays the main
+  binding; add the vJoy axis as the *alternative* brake (use **Test pulse** while assigning).
+  Your pedal always works; the assist only adds.
+- **Merge:** if LMU ignores the alternative binding, bind Brake to vJoy only and click
+  **Detect my brake pedal**; the app sends max(your pedal, assist). Without the app running
+  your brake does nothing in that mode.
+- Choose zones (H1…Hn), strength (%), lookahead (ms). **Check what it would send** shows
+  the brake per zone without the game.
+- Safety: off in online sessions (game mode server/client), in the pits, in replays, below
+  36 km/h and when game data stops; the axis is reset to 0 on stop. Using it online would
+  be a driving aid against fair play.
+
 ## 10a. Export to TinyPedal (reference for the delta and widget)
 
 `to_tinypedal.py` turns the best lap from a recording into a TinyPedal Best Lap file
@@ -512,6 +610,10 @@ Notes:
 - The class must match the in-game one (`mVehicleClass`), otherwise TinyPedal will not match
   the lap to the track and class.
 - Requires TinyPedal with the `feature/best-lap-telemetry` branch (Best Lap Manager).
+
+## 10d. Stats and disk space (Stats tab)
+
+The **Stats** tab (next to **Sessions**) reads the game's result files (`UserData\Log\Results`): races, class positions, start → finish, gap of your best lap to the class best, sectors, contacts, penalties and lap records per track layout and class, with mode/class/track filters. **Disk space** shows how much telemetry takes in the app folder and the game folder; **Review & remove…** moves already imported game `.duckdb` files, game files without a complete lap and analysed raw app recordings to the Recycle Bin after a confirmation (the analysis stays; the session is listed as "analysis only").
 
 ## Export to MoTeC i2
 
@@ -548,6 +650,17 @@ It is there to check the charts, tables and delta without running LMU. To browse
 app, copy `records_demo/*` into `records/` and click **Analyze**.
 
 ---
+
+## Tests
+
+```powershell
+python -m unittest discover -s tests -p "test_core.py" -v   # ~10 s, synthetic data, no game
+python -m unittest tests.test_real_data -v                  # a few minutes, your recordings + GUI
+```
+
+`test_core` also runs on GitHub (Actions) for every push and pull request.
+`test_real_data` needs `records/` and skips itself when there are none; it only reads your
+recordings and restores `lmu_app_settings.json` after the GUI test.
 
 ## Support
 

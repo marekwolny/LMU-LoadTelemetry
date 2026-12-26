@@ -57,6 +57,10 @@ jobs:
           Set-Content "dist\LMU LoadTelemetry\_internal\update_test.txt" "99.0.0"
           & $iscc /Qp "/O$PWD\dist\newer" "/DAppVersion=99.0.0" packaging\installer.iss
           if ($LASTEXITCODE) { exit 1 }
+      - name: Published installer (to install this one over it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo ${{ github.repository }} --pattern "LMU-LoadTelemetry-Setup-*.exe" --dir dist/published
       - name: Install, use and update the app
         run: python packaging/try_installed.py
       - uses: actions/upload-artifact@v4
