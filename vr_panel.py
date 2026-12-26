@@ -204,7 +204,8 @@ class Dash(Panel):
         for item in self.plots[3:]:
             g.tag_lower(item, self.plots[0])
         self.slips = [g.create_rectangle(0, 0, 0, 0, outline="", state="hidden") for _ in range(24)]
-        self.hist = deque()             # (czas, gotowe wysokosci linii, kolor poslizgu)
+        self.grabs = []                 # zolte odcinki na linii hamulca: blokada kola albo ABS
+        self.hist = deque()             # (czas, gotowe wysokosci linii, kolor poslizgu, blokada albo ABS)
         self.odd = False
         self.limit = self.text(450, 24, 24, "", INK)
 
@@ -265,9 +266,9 @@ class Dash(Panel):
             if hist and p[0] <= hist[-1][0]:
                 break
             new.append(p)
-        for t, thr, brk, spd, ref, lock, spin in reversed(new):
+        for t, thr, brk, spd, ref, lock, spin, grab in reversed(new):
             hist.append((t, (Y(thr), Y(brk), Y(spd / 95.0), *((Y(ref[0]), Y(ref[1]), Y(ref[2] / 95.0)) if ref else
-                                                              (None,) * 3)), YELLOW if lock else PINK if spin else None))
+                                                              (None,) * 3)), YELLOW if lock else PINK if spin else None, grab))
         while hist and end - hist[0][0] > lmu_live.TRAIL_SECONDS:
             hist.popleft()
         scale = w / lmu_live.TRAIL_SECONDS
@@ -301,6 +302,25 @@ class Dash(Panel):
                 self.graph.coords(item, a, 0, max(b, a + 3), 7 * self.k)
                 self.graph.itemconfigure(item, fill=c)
             self.show(item, i < len(slips))
+        self.draw_grabs(xs)
+
+    def draw_grabs(self, xs):
+        """Chwila to kropka, dluzsza blokada albo praca ABS to odcinek, dokladnie na linii hamulca."""
+        runs, on = [], False
+        for x, e in zip(xs, self.hist):
+            if e[3]:
+                if not on:
+                    runs.append([])
+                runs[-1] += (x, e[1][1])
+            on = e[3]
+        while len(self.grabs) < len(runs):
+            self.grabs.append(self.graph.create_line(0, 0, 0, 0, fill=YELLOW, width=max(3, 6 * self.k),
+                                                     capstyle="round", joinstyle="round", state="hidden"))
+        for i, item in enumerate(self.grabs):
+            if i < len(runs):
+                p = runs[i]
+                self.graph.coords(item, *(p if len(p) > 2 else (p[0], p[1], p[0] + 0.1, p[1])))
+            self.show(item, i < len(runs))
 
     def show(self, item, on):
         if self.old.get(("graph", item)) != on:
@@ -601,6 +621,7 @@ class Demo:
         t.mEngineRPM = 6900 + ((speed - 20) / 11 % 1) * 1900
         t.mUnfilteredThrottle = t.mFilteredThrottle = 1.0 if phase < 8 else 0.0
         t.mUnfilteredBrake = t.mFilteredBrake = 0.0 if phase < 8 else max(0.0, 1 - (phase - 8) / 4)
+        t.mABSActive = 9 < phase < 11 and phase % 0.3 < 0.12
         t.mEngineTorque, t.mRearBrakeBias, t.mTC, t.mABS = 480 * t.mUnfilteredThrottle, 0.46, 4, 3
         t.mEngineWaterTemp, t.mEngineOilTemp, t.mFuel, t.mSoC = 88, 96, 41.5, 0.0
         t.mLocalAccel.x, t.mLocalAccel.z = 15 * math.sin(et), 25 * t.mUnfilteredBrake - 5 * t.mUnfilteredThrottle
@@ -609,7 +630,8 @@ class Demo:
         for i in range(4):
             w = t.mWheel[i]
             w.mTireLoad, w.mWear, w.mStaticUndeflectedRadius = 4200 + 900 * math.sin(et + i), 0.86 - i * 0.02, 34
-            w.mRotation = speed / 0.33
+            # najpierw krotka blokada przedniego kola, potem pulsuje ABS
+            w.mRotation = speed / 0.33 * (0.5 if i == 0 and 8.3 < phase < 8.7 else 1.0)
             for k in range(3):
                 w.mTemperature[k] = 273.15 + 78 + 5 * i + 6 * k
         o = self.live.feed(sm)
