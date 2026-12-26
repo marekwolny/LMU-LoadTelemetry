@@ -14,9 +14,9 @@ from lmu_i18n_pl import PL
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ("lmu_app.py", "lmu_view.py", "lmu_laps_ui.py", "lmu_replay.py", "lmu_nav.py", "lmu_update_ui.py",
-      "lmu_strategy_ui.py")
+      "lmu_strategy_ui.py", "lmu_vr_ui.py", "vr_panel.py")
 SAME = {"LMU Telemetry", "TinyPedal", "MoTeC", "Setup", "Folder", "Ranking", "English", "Polski", "All", "HB", "vs",
-        "Markdown", "JSON", "Stop", "■  Stop"}
+        "Markdown", "JSON", "Stop", "■  Stop", "rpm", "ABS", "migr"}
 # tu liczba 7 wstawiona zamiast pola nie pasuje do wzoru, a prawdziwy tekst tak (sprawdzany nizej)
 INSERTED = {"Track analysis 7 (7)…", "Fuel 77  ·  for 7 laps", "stint 7: start 7 L", "  Laps & tyres  ",
             "7, 77.  Blue = not analyzed.  Track row = analysis across all sessions."}
@@ -41,6 +41,8 @@ def shown(path):
         name = getattr(n.func, "attr", "")
         if name in ("showinfo", "showerror", "askyesno", "set_status", "_show_empty", "_set_busy"):
             args += n.args
+        if path == "vr_panel.py" and name in ("label", "cell"):         # podpisy na panelach
+            args += n.args[2:3] if name == "label" else n.args[3:4]
         for a in args:
             t = template(a)
             if t and re.search(r"[A-Za-z]{3}", t):

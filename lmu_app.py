@@ -46,6 +46,7 @@ import lmu_setup
 import lmu_strategy_ui
 import lmu_theme
 import lmu_update_ui
+import lmu_vr_ui
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
 
 BASE = lmu_paths.DATA          # nagrania, analizy i ustawienia
@@ -157,6 +158,7 @@ class LmuApp:
         self.engineer = lmu_engineer.Engineer()
         self.voice = lmu_engineer.Voice()
         self.vr_win = None
+        self.vr = lmu_vr_ui.VrWindow(self)
         self.root.title("LMU Telemetry")
         self.scale = k = lmu_theme.scale(self.root)
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
@@ -209,12 +211,13 @@ class LmuApp:
             self.log(f"ERROR: {e}")
             return
         self.voice.stop()
+        self.vr.stop()
         self.root.destroy()
 
     def remember_place(self):
         """Po ponownym uruchomieniu okno otworzy sie w tym samym miejscu."""
         self.settings["reopen"] = {"page": self.vnb.index("current"), "state": self.root.state(),
-                                   "geometry": self.root.geometry()}
+                                   "geometry": self.root.geometry(), "vr": self.vr.running()}
         return self.save_settings()
 
     def _reopen(self, was):
@@ -227,6 +230,8 @@ class LmuApp:
             if was["state"] == "zoomed":
                 self.root.state("zoomed")
             self.vnb.select(was["page"])
+            if was.get("vr"):
+                self.vr.start()
         except (KeyError, tk.TclError):
             pass
 
@@ -380,8 +385,7 @@ class LmuApp:
         ttk.Checkbutton(tools, text="voice engineer", style="Card.TCheckbutton",
                         variable=self.voice_on, command=self._toggle_voice).pack(side="left",
                                                                                  padx=(0, 8))
-        ttk.Button(tools, text="VR panel", command=self.open_vr_panel).pack(side="left",
-                                                                         padx=(0, 12))
+        ttk.Button(tools, text="VR panels", command=self.vr.open).pack(side="left", padx=(0, 12))
         ttk.Label(tools, text="Hz:", style="WMuted.TLabel").pack(side="left")
         self.hz_var = tk.StringVar(value=str(self.settings.get("hz", "30")))
         ttk.Combobox(tools, textvariable=self.hz_var, width=4, state="readonly",
@@ -453,6 +457,7 @@ class LmuApp:
         self.lib_menu.add_command(label="Open HTML report", command=self.open_in_browser)
         self.lib_menu.add_command(label="Export to TinyPedal", command=self.export_tinypedal)
         self.lib_menu.add_command(label="Export to MoTeC", command=self.export_motec)
+        self.lib_menu.add_command(label="Fastest lap → VR delta", command=self.vr.from_selected)
         self.lib_menu.add_separator()
         self.lib_menu.add_command(label="Show recording file", command=self.reveal_record)
         self.lib_menu.add_command(label="Results folder", command=self.open_result_dir)
@@ -3212,6 +3217,8 @@ class LmuApp:
                     self._probe_done(*item[1:])
                 elif kind == "rec_done":
                     self._rec_done(item[1])
+                elif kind == "vr":
+                    self.vr.event(*item[1:])
                 elif kind == "update":
                     self.updates.done(*item[1:])
         except queue.Empty:
@@ -3233,6 +3240,7 @@ class LmuApp:
                 pass
         self.save_settings()
         self.voice.stop()
+        self.vr.stop()
         self.root.destroy()
         self.updates.on_exit()
 

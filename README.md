@@ -144,9 +144,18 @@ Everything lives in **one window**, and you browse results inside the app (no br
     best, how many laps your fuel/energy lasts and, in a race, stops left, when the pit window opens,
     when to box, how much to add, how much to save per lap to skip a stop, and your position in class
     after a stop. Voice: Windows (System.Speech), an English voice
-    if one is installed, otherwise the system default. **VR panel** = a black window with large
-    values you can pin in your headset via OpenKneeboard ("Window capture" tab → window
-    "LMU VR Panel"),
+    if one is installed, otherwise the system default. **VR panels → Strategy panel** = a black window with
+    large values from the same events, window "LMU VR Panel",
+  - **VR panels: live telemetry in the headset** (`vr_panel.py`, no recording needed, no second app).
+    Four windows for OpenKneeboard: *LMU VR Dash* (shift lights, gear, speed, rpm, pedals, brake bias, TC/ABS and
+    a 10 s trace with the lap you chase as dashed lines), *LMU VR Delta* (to the chosen lap, session, stint and
+    last lap), *LMU VR Tyres*, *LMU VR Car*. In OpenKneeboard add a "Window capture" tab for each one, matched by
+    the exact window title; do not minimize the windows. "Show with sample data" helps to place them.
+    **Shift lights** use the best upshift rpm of your car: GT3 measured by Blamant, other cars calculated from
+    recordings; `~` marks a guess (no data for the car: just before the limiter). "Measure from my recordings"
+    calculates the cars you drive.
+    **Fastest laps**: history per track and class, and the lap for the delta. Load your own lap, any driver's lap
+    from a recording, a `.tplap` file or your TinyPedal laps; your faster lap takes over by itself,
   - **Corner line comparison**: when zoomed in, the map switches to a dark style: your line
     coloured brake / coast / full throttle, the rival as a white dashed line, markers
     ▲ braking, ● apex (minimum speed), ● full throttle with a description of the differences,
@@ -422,6 +431,9 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `lmu_i18n.py`, `lmu_i18n_pl.py` | Polish interface: translation at display time and its dictionary |
 | `lmu_strategy.py`, `lmu_strategy_ui.py` | race plan, pit stops, fuel saving, live strategy + the Race screens |
 | `lmu_gameapi.py` | read-only questions to the running game: stop estimate, weather, tyre stock |
+| `vr_panel.py`, `lmu_live.py` | live VR panels (own process) and the values they show |
+| `lmu_vr_ui.py`, `lmu_refs.py` | "VR panels" window; fastest laps, history and the lap for the delta (`best_laps/`) |
+| `lmu_shift.py` | best upshift rpm per car: published, measured from recordings, or a guess |
 | `lmu_nav.py` | the five groups and their screens |
 | `lmu_technique.py` | throttle lifts, brake release and repeatability per corner (your car) |
 | `lmu_replay.py` | replay of two laps on the track map |
