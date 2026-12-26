@@ -147,6 +147,30 @@ class Live(unittest.TestCase):
         self.assertIsNone(lmu_live.Live(self.dir, {}).feed(L.SharedMemoryObjectOut()))
 
 
+class Memory(unittest.TestCase):
+    def test_light_copy_gives_the_same_numbers(self):
+        """player_snapshot copies one car; the panels must not notice."""
+        sm = L.SharedMemoryObjectOut()
+        si, tl = sm.scoring.scoringInfo, sm.telemetry
+        si.mNumVehicles = tl.activeVehicles = 30
+        tl.playerVehicleIdx, tl.playerHasVehicle = 17, True
+        si.mTrackName, si.mLapDist, si.mCurrentET, sm.generic.FFBTorque = TRACK.encode(), LENGTH, 50.0, 0.3
+        for i in range(30):
+            t, s = tl.telemInfo[i], sm.scoring.vehScoringInfo[29 - i]       # inna kolejnosc niz w telemetrii
+            t.mID = s.mID = 100 + i
+            t.mElapsedTime, t.mEngineRPM, t.mFuel, s.mLapDist, s.mPlace = 50.0, 5000 + i, i, 10.0 * i, i + 1
+        shm = L.LmuSharedMemory.__new__(L.LmuSharedMemory)
+        shm._mm = bytes(sm)
+        with tempfile.TemporaryDirectory() as d:
+            a, b = (lmu_live.Live(Path(d), {}, save=False).feed(x) for x in (shm.snapshot(), shm.player_snapshot()))
+            self.assertEqual((a["rpm"], a["place"]), (5017, 18))
+            self.assertEqual({k: list(v) if hasattr(v, "append") else v for k, v in a.items()},
+                             {k: list(v) if hasattr(v, "append") else v for k, v in b.items()})
+            tl.playerVehicleIdx = 200                                        # bzdura w pamieci: brak auta, nie wyjatek
+            shm._mm = bytes(sm)
+            self.assertIsNone(lmu_live.Live(Path(d), {}, save=False).feed(shm.player_snapshot()))
+
+
 class Shift(unittest.TestCase):
     def test_every_source(self):
         p = lmu_shift.points("ferrari-296-gt3", "Monza", 8000)
