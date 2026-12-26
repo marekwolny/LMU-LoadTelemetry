@@ -382,12 +382,15 @@ PL = {
     "Upshift rpm": "Obroty zmiany biegu",
     "Measure from my recordings": "Policz z moich nagrań",
     "The shift lights fill up one by one. Right after the last red one they all turn blue: shift now. From the edges "
-    "to the centre: the three middle ones turn blue. GT3: rpm measured by Blamant. Other cars: measured "
-    "from recordings, and “~” marks a guess (just before the limiter)":
+    "to the centre: the three middle ones turn blue. The rpm is set for each car and gear: this is where the "
+    "fastest drivers change up in the game replays. “~” marks a guess for a car without data (just before the limiter)":
         "Diody zapalają się po kolei. Zaraz po ostatniej czerwonej wszystkie robią się niebieskie: wtedy zmień bieg. "
-        "W schodzących do środka niebieskie są trzy środkowe. GT3: obroty zmierzone przez Blamanta. Inne auta: "
-        "policzone z nagrań, a „~” oznacza oszacowanie (tuż przed odcięciem)",
-    "My recordings: rpm for {} cars": "Moje nagrania: obroty dla aut: {}",
+        "W schodzących do środka niebieskie są trzy środkowe. Obroty są dobrane do auta i biegu: przy takich zmieniają "
+        "bieg najszybsi kierowcy w powtórkach z gry. „~” oznacza oszacowanie dla auta bez danych (tuż przed odcięciem)",
+    "Measured on this computer: rpm for {} cars": "Policzone na tym komputerze: obroty dla aut: {}",
+    "Measure from the game replays": "Policz z powtórek gry",
+    "Reading the game replays, this takes a few minutes": "Czytam powtórki z gry, to potrwa kilka minut",
+    "No usable replays found": "Nie ma powtórek, z których da się to policzyć",
     "Too little full-throttle driving in the recordings": "Za mało jazdy na pełnym gazie w nagraniach",
     "Done. The panels use it from the next start": "Gotowe. Panele użyją tego od następnego włączenia",
     "Measuring the upshift rpm": "Liczę obroty zmiany biegu",
@@ -460,6 +463,7 @@ PL = {
     "fuel": "paliwo",
     "fuel for laps": "paliwo na okr.",
     "best upshift rpm": "obroty zmiany biegu",
+    "fastest drivers": "najszybsi",
     "measured by Blamant": "zmierzył Blamant",
     "from your recordings": "z Twoich nagrań",
     "from recordings": "z nagrań",
