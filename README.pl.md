@@ -149,7 +149,8 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     „Panele VR” → „Panel strategii” = czarne okno z dużymi wartościami z tych samych zdarzeń, okno „LMU VR Panel”,
   - **Panele VR: telemetria na żywo w goglach** (`vr_panel.py`, bez nagrywania i bez drugiej aplikacji).
     Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
-    hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie), *LMU VR Delta* (do wybranego
+    hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie; żółte na linii
+    hamulca = koło się blokuje albo działa ABS, żółty pasek u góry = zablokowane koło), *LMU VR Delta* (do wybranego
     okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. Przycisk
     „Pokaż panele w OpenKneeboard” dodaje je do gogli i wyłącza tam okna TinyPedala („Cofnij” przywraca
     poprzednie ustawienia); okien nie minimalizuj. „Pokaż na przykładowych danych” pomaga je ustawić.

@@ -116,6 +116,7 @@ class Live:
         self.brake_peak = self.brake_max = self.brake_prev = 0.0
         self.braking = False
         self.lock_f = self.lock_r = 0.0
+        self.grab = False               # blokada albo ABS od ostatniej probki wykresu
         self.g_trace = deque(maxlen=90)
         self.g_max = 0.0
         self.bias0 = None
@@ -323,6 +324,8 @@ class Live:
             slip.append(1 - abs(float(w.mRotation)) * r / speed if r > 0.1 and speed > 5 else 0.0)
         self.locked = brk > 0.05 and max(slip) > LOCK
         self.spinning = thr > 0.05 and brk < 0.05 and min(slip) < -SPIN
+        # zbierane miedzy probkami wykresu: ABS i krotka blokada trwaja czasem jedna klatke
+        self.grab = self.grab or self.locked or (brk > 0.05 and bool(t.mABSActive))
         lon, lat = float(t.mLocalAccel.z) / G, float(t.mLocalAccel.x) / G
         if brk > 0.05 and speed > 5:
             if not self.braking:
@@ -396,6 +399,7 @@ class Live:
         if self.trail and et - self.trail[-1][0] < TRAIL_STEP:
             return
         ref = self.ref.inputs(dist) if self.ref else None
-        self.trail.append((et, thr, brk, speed, ref, self.locked, self.spinning))
+        self.trail.append((et, thr, brk, speed, ref, self.locked, self.spinning, self.grab))
+        self.grab = False
         while et - self.trail[0][0] > TRAIL_SECONDS:
             self.trail.popleft()
