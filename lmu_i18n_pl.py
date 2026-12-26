@@ -1065,6 +1065,9 @@ PL = {
     "Change data folder": "Zmień folder danych",
     "Stop the recording first": "Najpierw zatrzymaj nagrywanie",
     "Wait for the current task to finish": "Poczekaj na koniec trwającego zadania",
+    "Version": "Wersja",
+    "Version: {}\nBuild: {}\n\nProgram folder:\n{}\n\nRecordings:\n{}":
+        "Wersja: {}\nKompilacja: {}\n\nFolder programu:\n{}\n\nNagrania:\n{}",
     "Version {} is ready to install": "Wersja {} jest gotowa do instalacji",
     "version {} is ready to install": "wersja {} jest gotowa do instalacji",
     "downloading version {}": "pobieram wersję {}",
