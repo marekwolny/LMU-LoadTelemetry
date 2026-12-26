@@ -16,6 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import lmu_gameapi       # noqa: E402
 import lmu_live          # noqa: E402
 import lmu_refs          # noqa: E402
 import lmu_shift         # noqa: E402
@@ -174,6 +175,37 @@ class BrakeMarks(unittest.TestCase):
         self.assertEqual(sum(0.4 < et < 0.5 for et in on), 1)
         self.assertTrue(all(m for et, m in marks.items() if 0.6 <= et < 0.8))
         self.assertFalse([et for et in on if et < 0.4 or 0.5 <= et < 0.6 or et > 0.85])
+
+
+class Damage(unittest.TestCase):
+    def feed(self, suspension=None, dents=(), detached=False, wheel=None):
+        sm = L.SharedMemoryObjectOut()
+        tl = sm.telemetry
+        t = tl.telemInfo[0]
+        sm.scoring.scoringInfo.mNumVehicles = tl.activeVehicles = 1
+        tl.playerHasVehicle, t.mElapsedTime, t.mDetached = True, 1.0, detached
+        for i, v in dents:
+            t.mDentSeverity[i] = v
+        if wheel is not None:
+            t.mWheel[wheel].mDetached = True
+        live = lmu_live.Live(own_shift={}, save=False)
+        live._load_ref, live.suspension = lambda now: None, suspension
+        o = live.feed(sm, 1.0)
+        return [o[k] and round(o[k], 2) for k in ("dmg_front", "dmg_rear", "susp_front", "susp_rear")]
+
+    def test_front_rear_and_suspension(self):
+        self.assertEqual(self.feed(), [0, 0, None, None])
+        self.assertEqual(self.feed([0, 0.3, 0.1, 0], [(7, 1)]), [0.17, 0, 0.3, 0.1])        # 7 = prawy przod
+        self.assertEqual(self.feed([0] * 4, [(3, 2), (4, 2), (5, 2)]), [0, 1, 0, 0])
+        self.assertEqual(self.feed([0] * 4, [(2, 2), (6, 2)]), [0, 0, 0, 0])                # same boki
+        self.assertEqual(self.feed(None, detached=True, wheel=3), [0, 1, None, 1])
+
+    def test_suspension_from_the_game_page(self):
+        s = lmu_gameapi.suspension
+        self.assertEqual(s({"wearables": {"suspension": [0, 0.25, 0, 1]}}), [0, 0.25, 0, 1])
+        for x in (None, [], {}, {"wearables": None}, {"wearables": {"suspension": [0, 1]}},
+                  {"wearables": {"suspension": [0, 0, 0, -1]}}, {"wearables": {"suspension": [0, 0, 0, "x"]}}):
+            self.assertIsNone(s(x))
 
 
 class Memory(unittest.TestCase):

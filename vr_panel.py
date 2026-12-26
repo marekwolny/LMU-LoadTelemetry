@@ -20,6 +20,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from collections import deque
 
+import lmu_gameapi
 import lmu_i18n
 import lmu_live
 import lmu_paths
@@ -29,8 +30,9 @@ CONFIG = lmu_paths.DATA / "vr_panels.json"
 PLACES = lmu_paths.DATA / "vr_windows.json"
 TITLES = {"dash": "LMU VR Dash", "delta": "LMU VR Delta", "tyres": "LMU VR Tyres", "car": "LMU VR Car"}
 DEFAULTS = {"on": ["dash", "delta", "tyres", "car"], "size": 100, "top": False, "kmh": True, "center": False}
-SIZES = {"dash": (900, 318), "delta": (440, 128), "tyres": (440, 386), "car": (440, 490)}
+SIZES = {"dash": (900, 318), "delta": (440, 128), "tyres": (440, 386), "car": (440, 548)}
 FAST, SLOW = 25, 200        # ms miedzy klatkami: szybkie panele / opony i auto
+DAMAGE = 2.0                # s miedzy pytaniami gry o zawieszenie
 IDLE = 250                  # ms, gdy gra nie daje nowych klatek (menu, pauza)
 
 BG, BOX, INK, DIM, LINE = "#0b0b0d", "#1b1b1f", "#ffffff", "#b8b8c0", "#3a3a40"
@@ -71,6 +73,13 @@ def light_colors(leds, now, center=False):
     if now:
         return [CYAN] * 10
     return [(GREEN if i < 4 else YELLOW if i < 7 else RED) if i < leds else OFF for i in range(10)]
+
+
+def damage(v):
+    """(tekst, kolor) uszkodzenia 0..1; najmniejsze widac jako 1%."""
+    if v is None:
+        return "–", INK
+    return f"{max(round(v * 100), 1 if v > 0 else 0)}%", INK if v <= 0 else YELLOW if v < 0.5 else RED
 
 
 def gear_name(g):
@@ -404,7 +413,7 @@ class Tyres(Panel):
 
 
 class Car(Panel):
-    """Silnik, hamowanie, kolo przeciazen i pogoda."""
+    """Silnik, hamowanie, kolo przeciazen, pogoda i uszkodzenia."""
 
     ROWS = (("rpm max", "rpm_top"), ("torque", "torque"), ("power", "power"), ("turbo bar", "turbo"),
             ("water", "water"), ("oil", "oil"))
@@ -433,6 +442,9 @@ class Car(Panel):
         self.cell(10, 370, 206, "fuel", "fuel")
         self.cell(222, 370, 208, "fuel for laps", "fuel_laps")
         self.cell(10, 428, 420, "best upshift rpm", "shift")
+        for i, (name, key) in enumerate((("dmg front", "dmg_front"), ("dmg rear", "dmg_rear"),
+                                         ("susp. front", "susp_front"), ("susp. rear", "susp_rear"))):
+            self.cell(10 + i * 106, 486, 100, name, key)
 
     def cell(self, x, y, w, name, key):
         self.rect(x, y, x + w, y + 52)
@@ -457,6 +469,9 @@ class Car(Panel):
         self.set(self.v["shift"], text=f"{o['shift']:.0f}  {lmu_i18n.tr(src)}" if o["shift"] else "–")
         self.set(self.v["lock_f"], fill=YELLOW if o["lock_f"] > 0.05 else INK)
         self.set(self.v["lock_r"], fill=YELLOW if o["lock_r"] > 0.05 else INK)
+        for key in ("dmg_front", "dmg_rear", "susp_front", "susp_rear"):
+            text, color = damage(o[key])
+            self.set(self.v[key], text=text, fill=color)
         s = self.r / 3.2
         p = [c for a, b in o["g_trace"] for c in (self.cx + a * s, self.cy - b * s)]
         if len(p) >= 4:
@@ -568,6 +583,19 @@ class Game:
         self.shm = None
         self.next = 0.0
         self.live = lmu_live.Live()
+        self.asked, self.asking = 0.0, None
+        self.wanted = lambda: True          # czy ktorys panel pokazuje zawieszenie
+
+    def ask(self, now):
+        """Zawieszenia nie ma w pamieci gry, tylko na jej lokalnej stronie: w tle, zeby nie wstrzymac obrazu."""
+        if now - self.asked < DAMAGE or (self.asking and self.asking.is_alive()) or not self.wanted():
+            return
+        self.asked = now
+
+        def work():
+            self.live.suspension = lmu_gameapi.suspension(lmu_gameapi.get("wear"))
+        self.asking = threading.Thread(target=work, daemon=True)
+        self.asking.start()
 
     def __call__(self):
         now = time.monotonic()
@@ -590,6 +618,7 @@ class Game:
             return None
         if o:
             self.checked = now
+            self.ask(now)
         elif now - self.checked > 10:       # menu albo zamknieta gra: puszczamy jej pamiec i laczymy sie od nowa
             self.shm.close()
             self.shm, self.next = None, now + 2.0
@@ -603,6 +632,7 @@ class Demo:
         self.live = lmu_live.Live(save=False)
         self.t0 = time.monotonic()
         self.live.ref_file = None
+        self.live.suspension = [0.12, 0.0, 0.0, 0.0]
 
     def __call__(self):
         et = time.monotonic() - self.t0 + 100
@@ -625,6 +655,7 @@ class Demo:
         t.mEngineTorque, t.mRearBrakeBias, t.mTC, t.mABS = 480 * t.mUnfilteredThrottle, 0.46, 4, 3
         t.mEngineWaterTemp, t.mEngineOilTemp, t.mFuel, t.mSoC = 88, 96, 41.5, 0.0
         t.mLocalAccel.x, t.mLocalAccel.z = 15 * math.sin(et), 25 * t.mUnfilteredBrake - 5 * t.mUnfilteredThrottle
+        t.mDentSeverity[0] = t.mDentSeverity[7] = 1
         sm.generic.FFBTorque = 0.4 + 0.3 * math.sin(et)
         t.mFrontTireCompoundName = t.mRearTireCompoundName = b"Medium"
         for i in range(4):
@@ -652,7 +683,9 @@ def main(argv=None) -> int:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
     except (AttributeError, OSError):
         pass
-    app = App(Demo() if args.demo else Game())
+    source = Demo() if args.demo else Game()
+    app = App(source)
+    source.wanted = lambda: "car" in app.panels
     if args.parent:
         def wait():
             try:

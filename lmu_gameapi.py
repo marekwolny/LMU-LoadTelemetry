@@ -1,4 +1,4 @@
-"""Dane, ktore gra podaje sama: prognoza czasu postoju, pogoda i zapas opon.
+"""Dane, ktore gra podaje sama: prognoza czasu postoju, pogoda, zapas opon i uszkodzenia zawieszenia.
 
 Le Mans Ultimate ma na Twoim komputerze lokalna strone (127.0.0.1:6397), z ktorej korzysta jej wlasny
 interfejs. To nieoficjalne zrodlo: po aktualizacji gry pola moga zniknac, wiec kazde jest opcjonalne.
@@ -14,7 +14,9 @@ import urllib.request
 BASE = "http://127.0.0.1:6397"
 PATHS = {"stop": "/rest/strategy/pitstop-estimate",
          "weather": "/rest/sessions/weather",
-         "tyres": "/rest/garage/UIScreen/TireManagement"}
+         "tyres": "/rest/garage/UIScreen/TireManagement",
+         # to samo jest w RepairAndRefuel, ale odczyt tamtego adresu odswieza w grze menu postoju
+         "wear": "/rest/garage/UIScreen/DriverHandOffStintEnd"}
 NODES = ("START", "NODE_25", "NODE_50", "NODE_75", "FINISH")
 _open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
@@ -62,6 +64,17 @@ def tyres(data) -> dict | None:
     out = {"new": _num(data, "tireInventory", "newTires"), "max": _num(data, "tireInventory", "maxAvailableTires"),
            "tank": use / part if use and part else None}
     return out if any(v is not None for v in out.values()) else None
+
+
+def suspension(data) -> list[float] | None:
+    """Uszkodzenie zawieszenia kazdego kola (LP, PP, LT, PT): 0 = cale, 1 = zniszczone."""
+    w = data.get("wearables") if isinstance(data, dict) else None
+    v = w.get("suspension") if isinstance(w, dict) else None
+    if not isinstance(v, list) or len(v) != 4:
+        return None
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1 for x in v):
+        return None
+    return [float(x) for x in v]
 
 
 def read() -> dict:

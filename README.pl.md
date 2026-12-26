@@ -151,7 +151,9 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
     hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie; żółte na linii
     hamulca = koło się blokuje albo działa ABS, żółty pasek u góry = zablokowane koło), *LMU VR Delta* (do wybranego
-    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. Przycisk
+    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car* (dolny rząd: uszkodzenia
+    przodu, tyłu i zawieszenia w %, dla każdej osi gorsze koło; karoserię gra podaje tylko co ok. 17%, a urwane
+    tylne skrzydło to 100%). Przycisk
     „Pokaż panele w OpenKneeboard” dodaje je do gogli i wyłącza tam okna TinyPedala („Cofnij” przywraca
     poprzednie ustawienia); okien nie minimalizuj. „Pokaż na przykładowych danych” pomaga je ustawić.
     **Diody** zapalają się po kolei, a zaraz po ostatniej czerwonej wszystkie robią się niebieskie: wtedy zmień
