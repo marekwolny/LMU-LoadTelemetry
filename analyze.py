@@ -28,6 +28,7 @@ import statistics
 import sys
 from collections import defaultdict
 from datetime import datetime
+from operator import itemgetter
 
 SESSION_NAMES = {
     0: "testday", 1: "practice", 2: "practice", 3: "practice", 4: "practice",
@@ -40,6 +41,27 @@ SESSION_NAMES = {
 def open_csv(path: str):
     """Recording reader that survives a cut-off .csv.gz (see lmu_io)."""
     return lmu_io.open_csv(path)
+
+
+def columns(fh, *names):
+    """Wiersze CSV jako krotki wybranych kolumn (None = brak kolumny albo uciety wiersz).
+
+    Nagranie ma ~50 kolumn i miliony wierszy: slownik z calego wiersza (DictReader) zajmowal wiecej
+    czasu niz sama analiza.
+    """
+    rd = csv.reader(fh)
+    head = next(rd, [])
+    ix = {k: i for i, k in enumerate(head)}
+    at = [ix.get(n, len(head)) for n in names]
+    pick = itemgetter(*at) if len(at) > 1 else lambda row: (row[at[0]],)
+    width = len(head)
+    for row in rd:
+        if len(row) == width:
+            row.append(None)                # brakujace kolumny wskazuja tu
+            yield pick(row)
+        elif row:
+            yield tuple(row[i] if i < min(len(row), width) else None for i in at)
+
 
 def fnum(s, default=None):
     try:
@@ -84,7 +106,8 @@ def expand_inputs(items):
         else:
             g = glob.glob(it)
             out.extend(sorted(g) if g else [it])
-    return out
+    # <nagranie>.chassis.csv.gz to dane podwozia, nie osobne nagranie
+    return [p for p in out if not p.endswith(".chassis.csv.gz")]
 
 
 # ------------------------------------------------------------------ 1. okrazenia
@@ -107,12 +130,19 @@ INVALID_GRACE_S = 2.0   # the game may still show the previous lap's flag just a
 
 def row_invalid(row, et, start) -> bool:
     """Row flags its lap as invalid (track limits etc.), ignoring the first seconds of a lap."""
-    if str(row.get("lap_invalid", "")).strip().lower() not in ("1", "true", "yes"):
+    return flag_invalid(row.get("lap_invalid"), et, start)
+
+
+def flag_invalid(flag, et, start) -> bool:
+    """To samo dla samej wartosci kolumny lap_invalid (szybkie czytanie kolumn)."""
+    if not flag or flag == "0" or str(flag).strip().lower() not in ("1", "true", "yes"):
         return False
     return et is None or start is None or et - start >= INVALID_GRACE_S
 
 
 def scan_laps(paths):
+    """(okrazenia, najwiekszy dystans, najlepszy czas z gry, wszystkie auta w plikach)."""
+    cars = set()
     lap_states = {}
     candidates = []
     invalid = set()          # (track, session, car, driver, lap, start) with lap_invalid
@@ -124,31 +154,32 @@ def scan_laps(paths):
         meta = meta_for(path)
         track_hint = meta.get("track", "")
         with open_csv(path) as fh:
-            rd = lmu_io.dict_reader(fh)
-            for row in rd:
-                track = row.get("track") or track_hint
-                sess = row.get("session_id") or ""
-                car = row.get("car_id") or row.get("slot") or ""
-                drv = row.get("driver") or ""
+            seen_best = {}
+            for (track, sess, car, slot, drv, d, start, et, set_, lap, best, cls, vehicle, bad) in columns(
+                    fh, "track", "session_id", "car_id", "slot", "driver", "lap_dist", "lap_start_et", "car_et",
+                    "session_et", "lap", "best_lap", "car_class", "vehicle", "lap_invalid"):
+                track = track or track_hint
+                sess, car, drv = sess or "", car or slot or "", drv or ""
                 key = (track, sess, car, drv)
-                d = fnum(row.get("lap_dist"))
-                start = fnum(row.get("lap_start_et"))
-                et = fnum(row.get("car_et"))
+                cars.add(key)
+                d, start, et = fnum(d), fnum(start), fnum(et)
                 if et is None:
-                    et = fnum(row.get("session_et"))
-                lap = int(fnum(row.get("lap"), 0) or 0)
+                    et = fnum(set_)
+                lap = int(fnum(lap, 0) or 0)
                 if d is None or start is None or et is None:
                     continue
-                if row_invalid(row, et, start):
+                if flag_invalid(bad, et, start):
                     invalid.add((track, sess, car, drv, lap, round(start, 3)))
                 track_key = (track, sess)
-                if d >= 0:
-                    max_d[track_key] = max(max_d[track_key], d)
-                b = fnum(row.get("best_lap"), 0)
-                if b and 0 < b < 1e8:
-                    min_best[drv] = min(min_best[drv], b)
-                if row.get("car_class"):
-                    cls_of[drv] = row["car_class"]
+                if d >= 0 and d > max_d[track_key]:
+                    max_d[track_key] = d
+                if seen_best.get(drv) != best:          # zmienia sie raz na okrazenie
+                    seen_best[drv] = best
+                    b = fnum(best, 0)
+                    if b and 0 < b < 1e8:
+                        min_best[drv] = min(min_best[drv], b)
+                if cls:
+                    cls_of[drv] = cls
                 if start <= 0 or d < 0:
                     continue
 
@@ -169,16 +200,18 @@ def scan_laps(paths):
                 # okrazenia - w 3 s nie da sie przejechac 500 m
                 lag = et - start < 3.0 and d > 500
                 if st is None:
-                    st = LapState(start, lap, 0.0 if lag else d, et, row.get("vehicle", ""))
+                    st = LapState(start, lap, 0.0 if lag else d, et, vehicle or "")
                     lap_states[key] = st
                 else:
                     if not lag:
-                        st.min_d = min(st.min_d, d)
-                        st.max_d = max(st.max_d, d)
+                        if d < st.min_d:
+                            st.min_d = d
+                        if d > st.max_d:
+                            st.max_d = d
                     st.last_et = et
                     st.n += 1
-                    if row.get("vehicle"):
-                        st.vehicle = row.get("vehicle")
+                    if vehicle:
+                        st.vehicle = vehicle
 
     # domkniecie ostatnich okrazen (bez nastepnego startu - tylko jesli pelne)
     for key, st in lap_states.items():
@@ -199,7 +232,7 @@ def scan_laps(paths):
     candidates = [c for c in candidates
                   if (c["track"], c["session"], c["car_id"], c["driver"], c["lap"],
                       round(c["start"], 3)) not in invalid]
-    return candidates, max_d, min_best
+    return candidates, max_d, min_best, cars
 
 
 def scan_laps_by_number(paths, covered_keys):
@@ -228,24 +261,20 @@ def scan_laps_by_number(paths, covered_keys):
         meta = meta_for(path)
         track_hint = meta.get("track", "")
         with open_csv(path) as fh:
-            rd = lmu_io.dict_reader(fh)
-            for row in rd:
-                track = row.get("track") or track_hint
-                sess = row.get("session_id") or ""
-                car = row.get("car_id") or row.get("slot") or ""
-                drv = row.get("driver") or ""
-                key = (track, sess, car, drv)
+            for track, sess, car, slot, drv, d, et, set_, lap, vehicle, bad_lap in columns(
+                    fh, "track", "session_id", "car_id", "slot", "driver", "lap_dist", "car_et", "session_et", "lap",
+                    "vehicle", "lap_invalid"):
+                key = (track or track_hint, sess or "", car or slot or "", drv or "")
                 if key in covered_keys:
                     continue
-                d = fnum(row.get("lap_dist"))
-                et = fnum(row.get("car_et"))
+                d, et = fnum(d), fnum(et)
                 if et is None:
-                    et = fnum(row.get("session_et"))
-                lap = int(fnum(row.get("lap"), 0) or 0)
+                    et = fnum(set_)
+                lap = int(fnum(lap, 0) or 0)
                 if d is None or et is None or d < 0:
                     continue
                 st0 = states.get(key)
-                if row_invalid(row, et, st0["first_et"] if st0 and st0["lap"] == lap else et):
+                if flag_invalid(bad_lap, et, st0["first_et"] if st0 and st0["lap"] == lap else et):
                     bad.add((key, lap))
                 st = states.get(key)
                 new_lap = st is None or st["lap"] != lap
@@ -256,15 +285,15 @@ def scan_laps_by_number(paths, covered_keys):
                     states[key] = {
                         "lap": lap, "first_et": et, "last_et": et,
                         "min_d": d, "max_d": d, "n": 1,
-                        "vehicle": row.get("vehicle", ""),
+                        "vehicle": vehicle or "",
                     }
                 else:
                     st["min_d"] = min(st["min_d"], d)
                     st["max_d"] = max(st["max_d"], d)
                     st["last_et"] = et
                     st["n"] += 1
-                    if row.get("vehicle"):
-                        st["vehicle"] = row.get("vehicle")
+                    if vehicle:
+                        st["vehicle"] = vehicle
     for key, st in states.items():
         close(key, st)
     return [c for c in out if ((c["track"], c["session"], c["car_id"], c["driver"]),
@@ -326,12 +355,12 @@ class EdgeAcc:
         self.pos = defaultdict(list)
         self.neg = defaultdict(list)
 
-    def add(self, row):
-        d = fnum(row.get("lap_dist"))
-        e = fnum(row.get("track_edge"))
+    def add(self, dist, edge, in_pits):
+        """Wartosci prosto z CSV (napisy albo None)."""
+        d, e = fnum(dist), fnum(edge)
         if d is None or e is None or abs(e) < 0.5 or abs(e) > 60:
             return
-        if (row.get("in_pits") or "0") not in ("0", "False", "false", ""):
+        if (in_pits or "0") not in ("0", "False", "false", ""):
             return
         b = int(d // self.bin)
         (self.pos if e > 0 else self.neg)[b].append(e)
@@ -370,44 +399,42 @@ class EdgeAcc:
         return True
 
 
+SAMPLE = ("car_et", "session_et", "throttle", "brake", "steering", "gear", "speed", "x", "z", "path_lateral")
+
+
+def sample(dist, et, session_et, thr, brk, steer, gear, spd, x, z, lat):
+    """Probka okrazenia z napisow CSV (dystans i kolumny SAMPLE); None = bez dystansu."""
+    d = fnum(dist)
+    if d is None:
+        return None
+    et = fnum(et)
+    if et is None:
+        et = fnum(session_et, 0.0)
+    return (d, fnum(thr, 0.0), fnum(brk, 0.0), fnum(steer, 0.0), int(fnum(gear, 0) or 0), fnum(spd, 0.0),
+            fnum(x, 0.0), fnum(z, 0.0), et, fnum(lat, 0.0))
+
+
 def collect_traces(paths, targets, key_filter, edges=None):
     """targets: set (driver, car_id, lap_start) -> probki."""
     out = defaultdict(list)
     for path in paths:
         with open_csv(path) as fh:
-            rd = lmu_io.dict_reader(fh)
-            for row in rd:
-                track = row.get("track") or ""
-                sess = row.get("session_id") or ""
-                if (track, sess) != key_filter:
+            last, tkey, wanted = None, None, False
+            for (track, sess, dist, edge, pits, *who, et, set_, thr, brk, steer, gear, spd, x, z, lat) in columns(
+                    fh, "track", "session_id", "lap_dist", "track_edge", "in_pits", "driver", "car_id", "slot",
+                    "lap_start_et", "lap", *SAMPLE):
+                if ((track or ""), (sess or "")) != key_filter:
                     continue
                 if edges is not None:
-                    edges.add(row)
-                drv = row.get("driver") or ""
-                car = row.get("car_id") or row.get("slot") or ""
-                start = fnum(row.get("lap_start_et"), 0.0) or 0.0
-                lap = int(fnum(row.get("lap"), 0) or 0)
-                tkey = lap_key(drv, car, lap, start, fallback=(start <= 0))
-                if tkey not in targets:
-                    continue
-                d = fnum(row.get("lap_dist"))
-                if d is None:
-                    continue
-                et = fnum(row.get("car_et"))
-                if et is None:
-                    et = fnum(row.get("session_et"), 0.0)
-                out[tkey].append((
-                    d,
-                    fnum(row.get("throttle"), 0.0),
-                    fnum(row.get("brake"), 0.0),
-                    fnum(row.get("steering"), 0.0),
-                    int(fnum(row.get("gear"), 0) or 0),
-                    fnum(row.get("speed"), 0.0),
-                    fnum(row.get("x"), 0.0),
-                    fnum(row.get("z"), 0.0),
-                    et,
-                    fnum(row.get("path_lateral"), 0.0),
-                ))
+                    edges.add(dist, edge, pits)
+                if who != last:
+                    last = who
+                    drv, car, slot, start, lap = who
+                    start = fnum(start, 0.0) or 0.0
+                    tkey = lap_key(drv or "", car or slot or "", fnum(lap, 0) or 0, start, fallback=(start <= 0))
+                    wanted = tkey in targets
+                if wanted and (s := sample(dist, et, set_, thr, brk, steer, gear, spd, x, z, lat)):
+                    out[tkey].append(s)
     return out
 
 
@@ -764,10 +791,10 @@ def main(argv=None):
         pass
 
     print(f"[ANALYSIS] files: {len(paths)}")
-    candidates, max_d, min_best = scan_laps(paths)
+    candidates, max_d, min_best, cars = scan_laps(paths)
     covered = {(c["track"], c["session"], c["car_id"], c["driver"])
                for c in candidates}
-    fb = scan_laps_by_number(paths, covered)
+    fb = scan_laps_by_number(paths, covered) if cars - covered else []      # kolejne czytanie tylko gdy trzeba
     if fb:
         candidates += fb
         print(f"[ANALYSIS] fallback by lap number: +{len(fb)} laps")

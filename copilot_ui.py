@@ -17,13 +17,14 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+import lmu_paths
 import copilot
 import corner_view
 import lmu_chart
 import lmu_theme
 import track_analysis
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA
 STOP_FILE = BASE / "copilot_audio" / ".stop"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 CHILD_ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -377,7 +378,7 @@ class CopilotWindow:
 
     # ------------------------------------------------------------ run
     def _cmd(self, extra):
-        cmd = [sys.executable, "-u", str(BASE / "copilot.py"),
+        cmd = [sys.executable, "-u", str(lmu_paths.CODE / "copilot.py"),
                "--track", "auto" if self.track_var.get() == AUTO else self.track_var.get(),
                "--offset", str(self._offset()), "--margin", str(self._margin()),
                "--stop-file", str(STOP_FILE)]

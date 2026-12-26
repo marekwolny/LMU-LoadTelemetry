@@ -383,6 +383,16 @@ class StatsTab:
         self.cands = {}
 
     # ------------------------------------------------------------------ data
+    def trees(self):
+        """Wszystkie tabele zakladki (skalowanie kolumn przy skalowaniu Windows)."""
+        out, todo = [], [self.f]
+        while todo:
+            w = todo.pop()
+            todo += w.winfo_children()
+            if isinstance(w, ttk.Treeview):
+                out.append(w)
+        return out
+
     def shown(self):
         if self.data is None and not self.loading:
             self.load()

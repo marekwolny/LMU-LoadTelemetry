@@ -25,11 +25,12 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+import lmu_paths
 import lmu_gamerec
 import lmu_results
 import lmu_setup
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA
 RECORDS = BASE / "records"
 ANALYSIS = BASE / "analysis"
 CACHE = ANALYSIS / "_stats_cache.json"

@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import bisect
-import csv
 import hashlib
 import json
 import math
@@ -39,10 +38,11 @@ import time
 import wave
 from pathlib import Path
 
+import lmu_paths
 import analyze
 import track_analysis
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA
 AUDIO = BASE / "copilot_audio"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
@@ -59,35 +59,8 @@ def _truthy(s) -> bool:
 
 
 def lap_samples(lap: dict, track_len: float = 0.0):
-    """Samples of one lap: (dist, speed m/s, brake, throttle, et); None if the lap is invalid."""
-    out = []
-    with analyze.open_csv(lap["file"]) as fh:
-        for row in csv.DictReader(fh):
-            if (row.get("driver") or "") != lap["driver"]:
-                continue
-            if (row.get("car_id") or row.get("slot") or "") != lap["car_id"]:
-                continue
-            if int(analyze.fnum(row.get("lap"), 0) or 0) != lap["lap"]:
-                continue
-            st = analyze.fnum(row.get("lap_start_et"))
-            if st is None or abs(st - lap["start"]) > 1e-3:
-                continue
-            if analyze.row_invalid(row, analyze.fnum(row.get("car_et")), lap["start"]):
-                return None
-            d = analyze.fnum(row.get("lap_dist"))
-            v = analyze.fnum(row.get("speed"))
-            et = analyze.fnum(row.get("car_et"), 0.0) or 0.0
-            if d is None or v is None:
-                continue
-            # just after the line 5 Hz scoring still reports the end of the previous lap
-            if track_len and et - lap["start"] < 3.0 and d > 0.5 * track_len:
-                continue
-            out.append((d, v, analyze.fnum(row.get("brake"), 0.0) or 0.0,
-                        analyze.fnum(row.get("throttle"), 0.0) or 0.0,
-                        analyze.fnum(row.get("car_et"), 0.0) or 0.0,
-                        analyze.fnum(row.get("x"), 0.0) or 0.0,
-                        analyze.fnum(row.get("z"), 0.0) or 0.0))
-    return out
+    """Samples of one lap: (dist, speed m/s, brake, throttle, et, x, z); None if the lap is invalid."""
+    return _file_samples(lap["file"], [lap], track_len).get(lap_key(lap), None)
 
 
 def scan_cached(track: str):
@@ -234,47 +207,50 @@ def lap_key(lap: dict) -> str:
             f"{float(lap['start']):.3f}|{lap['driver']}")
 
 
-def _samples_many(laps, track_len):
-    """lap_samples for many laps, reading every recording only once.
+_LAP_COLS = ("driver", "car_id", "slot", "lap", "lap_start_et", "lap_dist", "speed", "car_et", "lap_invalid",
+             "brake", "throttle", "x", "z")
 
-    Returns {lap_key: samples} for valid laps; invalid laps are left out.
-    """
+
+def _file_samples(path, laps, track_len):
+    """{lap_key: samples} of the given laps from one recording; invalid laps are left out."""
+    want = {(lap["driver"], lap["car_id"], lap["lap"], round(float(lap["start"]), 3)): lap for lap in laps}
+    out, invalid = {lap_key(lap): [] for lap in laps}, set()
+    num = analyze.fnum
+    with analyze.open_csv(str(path)) as fh:
+        last, lap, key, start = None, None, "", 0.0
+        for *who, d, v, et, bad, brake, throttle, x, z in analyze.columns(fh, *_LAP_COLS):
+            if who != last:                     # one lap of one car: the key stays the same for thousands of rows
+                last = who
+                drv, car, slot, no, st = who
+                st = num(st)
+                lap = None if st is None else want.get((drv or "", car or slot or "", int(num(no, 0) or 0),
+                                                        round(st, 3)))
+                key, start = (lap_key(lap), lap["start"]) if lap else ("", 0.0)
+            if lap is None or key in invalid:
+                continue
+            et = num(et)
+            if analyze.flag_invalid(bad, et, start):
+                invalid.add(key)
+                continue
+            d, v, et = num(d), num(v), et or 0.0
+            if d is None or v is None:
+                continue
+            # just after the line 5 Hz scoring still reports the end of the previous lap
+            if track_len and et - start < 3.0 and d > 0.5 * track_len:
+                continue
+            out[key].append((d, v, num(brake, 0.0) or 0.0, num(throttle, 0.0) or 0.0, et,
+                             num(x, 0.0) or 0.0, num(z, 0.0) or 0.0))
+    return {k: s for k, s in out.items() if k not in invalid}
+
+
+def _samples_many(laps, track_len):
+    """lap_samples for many laps, reading every recording only once (files in parallel)."""
     by_file = {}
     for lap in laps:
-        by_file.setdefault(lap["file"], {})[(lap["driver"], lap["car_id"], lap["lap"],
-                                             round(float(lap["start"]), 3))] = lap
+        by_file.setdefault(lap["file"], []).append(lap)
     out = {}
-    for f, want in by_file.items():
-        acc, invalid = {}, set()
-        with analyze.open_csv(f) as fh:
-            for row in csv.DictReader(fh):
-                st = analyze.fnum(row.get("lap_start_et"))
-                if st is None:
-                    continue
-                k = (row.get("driver") or "", row.get("car_id") or row.get("slot") or "",
-                     int(analyze.fnum(row.get("lap"), 0) or 0), round(st, 3))
-                lap = want.get(k)
-                if lap is None:
-                    continue
-                key = lap_key(lap)
-                if key in invalid:
-                    continue
-                if analyze.row_invalid(row, analyze.fnum(row.get("car_et")), lap["start"]):
-                    invalid.add(key)
-                    acc.pop(key, None)
-                    continue
-                d = analyze.fnum(row.get("lap_dist"))
-                v = analyze.fnum(row.get("speed"))
-                et = analyze.fnum(row.get("car_et"), 0.0) or 0.0
-                if d is None or v is None:
-                    continue
-                if track_len and et - lap["start"] < 3.0 and d > 0.5 * track_len:
-                    continue
-                acc.setdefault(key, []).append(
-                    (d, v, analyze.fnum(row.get("brake"), 0.0) or 0.0,
-                     analyze.fnum(row.get("throttle"), 0.0) or 0.0, et,
-                     analyze.fnum(row.get("x"), 0.0) or 0.0, analyze.fnum(row.get("z"), 0.0) or 0.0))
-        out.update(acc)
+    for part in track_analysis.pmap(_file_samples, [(f, group, track_len) for f, group in by_file.items()]):
+        out.update({k: s for k, s in part.items() if s})
     return out
 
 

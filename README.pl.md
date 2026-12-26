@@ -2,11 +2,44 @@
 
 [English](README.md) · **Polski**
 
-> **Uwaga:** interfejs aplikacji, raport HTML i brief AI są teraz po angielsku. Nazwy
-> przycisków i zakładek w tym opisie pochodzą z wcześniejszej, polskiej wersji — aktualne
-> nazwy są w [README po angielsku](README.md).
+Telemetria offline do **Le Mans Ultimate**. Nagrywa **wszystkie auta na torze** i porównuje Twoje okrążenia
+z rywalami: gdzie hamują, kiedy wracają na gaz, którą linią jadą i gdzie tracisz czas. Do tego opony i stint,
+równość zakrętów, technika jazdy, setupy, paliwo, plan treningu i inżynier głosowy do VR. Interfejs jest
+**po polsku i po angielsku**, w **ciemnym albo jasnym motywie**.
 
-## 0. Aplikacja offline (najprościej)
+[![LMU LoadTelemetry: wykresy i mapa toru](docs/screenshots/pl/charts-map.png)](docs/screenshots/pl/charts-map.png)
+
+*Wykresy i mapa: delta czasu, prędkość, pedały, bieg i linia po dystansie. Mapa jest zielona tam, gdzie zyskujesz, i czerwona tam, gdzie tracisz.*
+
+| | |
+|---|---|
+| [![Zbliżenie zakrętu](docs/screenshots/pl/line-comparison.png)](docs/screenshots/pl/line-comparison.png)<br>**Zbliżenie zakrętu**: Twoja linia w kolorach hamulec / bez pedałów / pełny gaz obok linii rywala, z opisem na mapie, np. o ile metrów za wcześnie hamujesz | [![Plan treningu](docs/screenshots/pl/training-plan.png)](docs/screenshots/pl/training-plan.png)<br>**Plan treningu**: zakręty, które kosztują Cię najwięcej, dlaczego i co spróbować |
+| [![Technika jazdy](docs/screenshots/pl/driving-technique.png)](docs/screenshots/pl/driving-technique.png)<br>**Technika jazdy**: odpuszczanie gazu na wyjściu, puszczanie hamulca i powtarzalność punktu hamowania w każdym zakręcie | [![Stint i opony](docs/screenshots/pl/stint-tyres.png)](docs/screenshots/pl/stint-tyres.png)<br>**Stint i opony**: spadek tempa, zużycie bieżnika, temperatury opon i ile okrążeń zostało do zmiany |
+
+> Zrzuty pokazują **syntetyczne sesje demo** z `docs/make_showcase.py`. Kierowcy, auta i tory są zmyślone.
+> Więcej zrzutów jest w [README po angielsku](README.md). Aplikacja startuje po angielsku: kliknij **Polski**
+> w nagłówku. Raport HTML i brief AI są po angielsku.
+
+## Aplikacja Windows (sama się aktualizuje)
+
+Pobierz **`LMU-LoadTelemetry-Setup-….exe`** z
+[najnowszego wydania](https://github.com/marekwolny/LMU-LoadTelemetry/releases/latest) i uruchom. Nie wymaga
+Pythona ani uprawnień administratora. Instalator nie jest podpisany, więc Windows SmartScreen może
+ostrzec: **Więcej informacji → Uruchom mimo to**.
+
+- **Aktualizacje**: aplikacja sprawdza nowe wydanie po starcie i co 6 godzin, pobiera je w tle (nigdy
+  w trakcie nagrywania), porównuje SHA-256 i instaluje po zamknięciu okna. **Uruchom ponownie
+  i zaktualizuj** robi to od razu. Kliknij numer wersji w prawym dolnym rogu, żeby sprawdzić ręcznie albo
+  wyłączyć automat.
+- **Twoje dane** (nagrania, analizy, ustawienia) leżą poza folderem programu, domyślnie w
+  `%LOCALAPPDATA%\LMU LoadTelemetry`. Aktualizacja i odinstalowanie ich nie ruszają. Jeśli używasz już
+  aplikacji ze źródeł, przy pierwszym starcie wskaż jej folder (albo później: numer wersji → **Zmień
+  folder danych**), a wszystkie nagrania będą na miejscu.
+- **Wydanie nowej wersji**: podnieś `VERSION` w `lmu_version.py` i scal do `main`.
+  `.github/workflows/windows-app.yml` zbuduje instalator, wypróbuje go na Windows (instalacja,
+  aktualizacja, odinstalowanie) i opublikuje wydanie.
+
+## 0. Uruchamianie ze źródeł
 
 Kliknij dwuklikiem **`START_LMU_TELEMETRY.cmd`** (albo `pythonw lmu_app.py`).
 Aplikacja jest w całości lokalna — nie wymaga internetu.
@@ -21,8 +54,14 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   Niebieskie = jeszcze bez analizy (dwuklik / Enter analizuje). **Wiersz toru** = analiza
   ze wszystkich sesji z tego toru. Szukanie po torze lub kierowcy, filtr typu sesji,
   „Analizuj nowe” przetwarza wszystko naraz. Prawy przycisk = menu.
+- **Motyw i język (nagłówek)** — **Dark theme / Light theme** (Ciemny / Jasny motyw) oraz **Polski / English**.
+  Okno otwiera się od nowa w tym samym miejscu, a wybór jest zapamiętany. Raport HTML i brief AI zostają
+  po angielsku.
 - **Podgląd (prawa strona)**:
-  - **Wyniki** — ranking, strata, średnie Δ hamowania / gazu; ☐/☑ wybiera kierowców do wykresów,
+  Ekrany są w pięciu grupach: **Wyniki** (Ranking, Klasy i auta), **Jazda** (Wykresy i mapa, Hamowania,
+  Plan treningu, Brief AI), **Auto** (Setup, Prowadzenie, Paliwo), **Okrążenia** (Stint i opony, Równość
+  zakrętów, Technika jazdy) i **Wyścig** (Plan wyścigu, Postoje, Oszczędzanie paliwa). Każda grupa otwiera ostatnio używany ekran:
+  - **Ranking** — kolejność, strata, średnie Δ hamowania / gazu; kolorowy kwadracik wybiera kierowców do wykresów,
   - **Wykresy i mapa** — **delta czasu** (Porównaj X vs Y: gdzie zyskujesz/tracisz),
     stały pasek u góry z czasem obu kierowców w punkcie kursora (klik na wykresie = przypnij
     kursor, klik w pinezkę = odepnij) i szczegółami odcinka: czas, prędkość wejścia / min. /
@@ -88,13 +127,38 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     pokazuje też, ile L/okr. zakłada gra i o ile się myli. „Zapisz setup z tym paliwem” tworzy
     kopię wybranego setupu z ustawionym paliwem (LMP2/LMP3: `FuelSetting`, litry = indeks + 5;
     Hypercar/GT3: `VirtualEnergySetting` w %) w `Settings/<tor>` — w grze: Garaż → Setup → Load,
+  - Grupa **Wyścig** — na wyścigi z tankowaniem:
+    *Plan wyścigu*: liczba postojów, okrążenie i okno każdego z nich, ile dolać, kiedy zmienić opony i kto
+    jedzie. Porównuje strategie po łącznym czasie wyścigu (ze zmianą opon i bez, a także o jeden postój mniej
+    przy oszczędzaniu paliwa). Tempo, zużycie, strata na alei, tempo tankowania i czas zmiany opon pochodzą
+    z Twoich nagrań (szare). Czego jeszcze nie zmierzono, jest założeniem (pomarańczowe), dopóki nie nagrasz
+    postoju albo nie wpiszesz własnej liczby. Kierowca może mieć własne tempo i zużycie: `Anna, Jan 1:46.5 5.1`.
+    *Postoje*: każdy Twój postój na tym torze tym autem z podziałem na stanie, tankowanie, opony i stratę na
+    alei oraz postoje wszystkich aut w sesji.
+    *Oszczędzanie paliwa*: w których zakrętach oszczędzasz najwięcej paliwa najmniejszym kosztem czasu,
+    z porównania Twoich oszczędnych i paliwożernych okrążeń.
+    „czytaj czas postoju i pogodę z gry” (domyślnie wyłączone) pyta działającą na tym komputerze grę
+    (`127.0.0.1:6397`) o czas postoju, prognozę deszczu i zapas opon. Tylko odczyt. Ten interfejs jest
+    nieoficjalny i może się zmienić po aktualizacji gry,
   - **VR: inżynier głosowy + Panel VR** — podczas nagrywania rejestrator wysyła po każdym
     Twoim okrążeniu zdarzenie `[LAP]`. Przełącznik „inżynier głosowy” czyta: czas okrążenia,
-    różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu na czas — ile
-    brakuje do mety i ile oszczędzać na okrążenie. Głos: Windows (System.Speech); polski, jeśli
+    różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu — ile zostało postojów,
+    kiedy otwiera się okno, kiedy zjechać, ile dolać, ile oszczędzać na okrążenie, żeby ominąć postój,
+    i które miejsce w klasie zajmiesz po postoju. Głos: Windows (System.Speech); polski, jeśli
     zainstalowany (Ustawienia → Czas i język → Mowa → Dodaj głosy → Polski), inaczej angielski.
-    „Panel VR” = czarne okno z dużymi wartościami do podpięcia w goglach przez OpenKneeboard
-    (karta „Window capture” → okno „LMU Panel VR”),
+    „Panele VR” → „Panel strategii” = czarne okno z dużymi wartościami z tych samych zdarzeń, okno „LMU VR Panel”,
+  - **Panele VR: telemetria na żywo w goglach** (`vr_panel.py`, bez nagrywania i bez drugiej aplikacji).
+    Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
+    hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie), *LMU VR Delta* (do wybranego
+    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. W OpenKneeboard dodaj dla każdego
+    kartę „Window capture” z dopasowaniem dokładnie po tytule okna; okien nie minimalizuj. „Pokaż na
+    przykładowych danych” pomaga je ustawić.
+    **Diody** używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne auta są policzone
+    z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z moich nagrań” liczy
+    auta, którymi jeździsz.
+    **Najszybsze okrążenia**: historia dla toru i klasy oraz okrążenie do delty. Wczytasz swoje okrążenie,
+    okrążenie dowolnego kierowcy z nagrania, plik `.tplap` albo okrążenia z TinyPedal; Twoje szybsze samo
+    zastąpi wczytane,
   - **Porównanie linii w zakręcie** — po przybliżeniu mapa w ciemnym stylu: Twoja linia
     kolorowana hamulec / toczenie / pełny gaz, rywal biała przerywana, znaczniki ▲ hamowanie,
     ● szczyt (min. prędkość), ● pełny gaz z opisem różnic, auta przy kursorze,
@@ -151,6 +215,31 @@ W raporcie HTML:
 - mapa toru z markerami `H1…Hn`, checkbox **Pokaż linie zaznaczonych kierowców**,
 - tooltipy, tryb jasny/ciemny, tabele i eksport CSV.
 
+### Nowe: opony, równość, pogoda, odtwarzanie
+
+- Grupa **Laps** — wszystkie okrążenia sesji. *Stint & tyres*: karty stintów (średnie tempo, zmiana
+  tempa na okrążenie, zużycie opon, za ile okrążeń opona dojdzie do wybranego bieżnika), wykresy
+  i lista okrążeń z paliwem, temperaturą opon i warunkami. *Corner consistency*: każde okrążenie
+  × każdy zakręt, kolor = strata do Twojego najlepszego przejazdu. Dane opon są tylko dla Twojego
+  auta. Na wierszu toru: Twoje sesje obok siebie z warunkami.
+- **Driving technique** (w grupie *Laps*, tylko Twoje auto) — trzy pomiary pod trening pedałów,
+  dla każdego zakrętu ze wszystkich czystych okrążeń:
+  - *Throttle lifts on exit*: odjęcia gazu na wyjściu. Pedał spada o co najmniej 10 punktów i wraca, zanim
+    pełny gaz utrzyma się przez 1,5 s. Zmiany biegów i działanie TC się nie liczą.
+  - *Brake release*: ile trwa puszczanie hamulca, ile razy 60% nacisku znika w 0,2 s, ile razy wciskasz
+    ponownie i ile hamulca zostaje przy dużym skręcie (celuj poniżej 10%).
+  - *Repeatability*: rozrzut punktu hamowania, najniższej prędkości i miejsca pełnego gazu.
+
+  Wiersz toru pokazuje to samo dla każdej sesji, więc widać, czy trening działa. Działa też na starszych
+  nagraniach.
+- **▶ Replay** pod mapą toru — oba porównywane auta ruszają razem; tempo, suwak czasu, różnica
+  w metrach i sekundach. Po przybliżeniu wykresu odtwarza się tylko ten zakręt.
+- **Mniejsze okno i skalowanie Windows** — paski narzędzi zawijają się do drugiego wiersza, szerokie
+  tabele mają poziomy pasek przewijania, a w bardzo niskim oknie najpierw znikają wykresy biegów i linii
+  (wszystkie widać na pełnym ekranie). Szerokość listy sesji zmienisz, przeciągając podział; zapisuje się.
+- **Pogoda** — nowe nagrania zapisują co 5 s temperaturę toru i powietrza, deszcz i mokrość toru
+  (`*.weather.csv`).
+
 ---
 
 Odczyt telemetrii **wszystkich aut** z Le Mans Ultimate: gaz, hamulec, kierownica,
@@ -179,6 +268,7 @@ na torze to robią.
 - **Na żywo w online**: 9–40 aut; rywale `ctrl=2` mają realne, zmienne
   `gaz/hamulec` (potwierdzone probe'em i nagraniami quali/wyścigu na Paul Ricard).
 - Demo bez gry: `make_demo.py` + `analyze.py` (dane syntetyczne, oznaczone w raporcie).
+  `make_demo.py --race --laps 28` dodaje wyścig z postojami.
 - Aplikacja offline (`lmu_app.py`) i analiza po torze (`track_analysis.py`) działają.
 
 **Do potwierdzenia**
@@ -321,6 +411,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `analyze.py` | wykrywanie okrążeń, stref hamowania, delty, CSV + HTML |
 | `report_template.html` | szablon raportu (bez zewnętrznych bibliotek/CDN) |
 | `make_demo.py` | syntetyczna sesja do testów bez gry |
+| `docs/make_showcase.py` | bogatsze sesje syntetyczne (dwa tory, trzy klasy) do zrzutów ekranu |
 | `lmu_app.py` | aplikacja desktopowa (nagrywanie, biblioteka sesji, podgląd wyników, brief AI) |
 | `lmu_theme.py` | wygląd w stylu iOS (zaokrąglone karty, kapsuły, przełączniki) |
 | `lmu_gamerec.py` | import nagrań wbudowanej telemetrii LMU (DuckDB) z setupem |
@@ -334,7 +425,22 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_view.py` | wykresy i mapa toru w aplikacji (tkinter Canvas) |
 | `ai_coach.py` | generator briefu dla AI (`ai_brief.md`) |
 | `track_analysis.py` | analiza po torze: 3 najlepsze okrążenia + filtr szybszych/sektorów |
+| `lmu_laps.py`, `lmu_laps_ui.py` | wszystkie okrążenia: czasy zakrętów, stinty, zużycie opon, pogoda + ekrany grupy „Laps” |
+| `lmu_i18n.py`, `lmu_i18n_pl.py` | polski interfejs: tłumaczenie przy wyświetlaniu i słownik |
+| `lmu_strategy.py`, `lmu_strategy_ui.py` | plan wyścigu, postoje, oszczędzanie paliwa, strategia na żywo + ekrany grupy „Wyścig” |
+| `vr_panel.py`, `lmu_live.py` | panele VR na żywo (osobny proces) i liczby, które pokazują |
+| `lmu_vr_ui.py`, `lmu_refs.py` | okno „Panele VR”; najszybsze okrążenia, historia i okrążenie do delty (`best_laps/`) |
+| `lmu_shift.py` | najlepsze obroty zmiany biegu dla auta: opublikowane, policzone z nagrań albo oszacowane |
+| `lmu_gameapi.py` | pytania do działającej gry (tylko odczyt): czas postoju, pogoda, zapas opon |
+| `lmu_work.py` | czyta nagrania w osobnych procesach o niskim priorytecie, żeby okno działało płynnie |
+| `lmu_nav.py` | pięć grup i ich ekrany |
+| `lmu_technique.py` | odjęcia gazu, puszczanie hamulca i powtarzalność w każdym zakręcie (Twoje auto) |
+| `lmu_replay.py` | odtwarzanie dwóch okrążeń na mapie toru |
+| `to_motec.py` | eksport sesji do MoTeC i2 (`.ld` + `.ldx`) |
+| `tests/` | testy na danych syntetycznych: `python -m unittest discover -s tests` |
 | `to_tinypedal.py` | eksport najlepszych okrążeń do TinyPedal (`.tplap`) |
+| `lmu_start.py`, `lmu_paths.py`, `packaging/` | zainstalowana aplikacja Windows: start, folder danych, instalator |
+| `lmu_update.py`, `lmu_update_ui.py`, `lmu_version.py` | automatyczne aktualizacje i numer wersji |
 | `START_LMU_TELEMETRY.cmd` | dwuklik uruchamia aplikację |
 | `records_demo/`, `analysis_demo/` | przykład/demo (dane **syntetyczne**) |
 
@@ -387,6 +493,7 @@ zrzucie `LMU_Data` (np. `python lmu_shm.py plik.bin`).
 | Objaw | Przyczyna / rozwiązanie |
 |---|---|
 | `Nie moge otworzyc 'LMU_Data'` | LMU nie działa albo `Enable external plugins` jest wyłączone |
+| gra traci FPS podczas nagrywania | ustaw **Hz** na 10-15; nagrywanie i tak ma niższy priorytet procesora niż gra, czyta w stałym rytmie i zwalnia, gdy gra jest w pauzie |
 | `active=0` | menu/monitor/garage — wejdź na tor lub odtwórz replay |
 | Wszystkie `gaz/ham` = 0 | sesja w menu; albo wersja eksponuje tylko obserwowane auto (sekcja 5) |
 | Gra nie startuje | działa `lmu-spoof` (fałszywy proces, port 6397, `LMU_Data`) — zamknij go |
@@ -409,6 +516,17 @@ tabele czasów, strefy hamowania, delty i gotowy prompt dla AI.
 - Aplikacja ma przycisk **Brief AI** z kopiowaniem do schowka.
 - Opcjonalne wysłanie do Claude API można dodać, jeśli masz `ANTHROPIC_API_KEY`;
   domyślnie wszystko zostaje lokalnie.
+
+## Eksport do MoTeC i2
+
+```
+python to_motec.py records/plik.csv.gz                       # Twoje auto, cała sesja
+python to_motec.py records/plik.csv.gz --driver "Bacon"      # rywal
+```
+
+W aplikacji: przycisk **Export to MoTeC**. Pliki trafiają do `motec/`: `.ld` (kanały, domyślnie
+50 Hz, `--hz`) i `.ldx` (znaczniki okrążeń) — trzymaj je razem. Układ pliku jest według publicznych
+opisów formatu i **nie był jeszcze otwarty w MoTeC i2**.
 
 ## 10a. Eksport do TinyPedal (referencja w delcie i widgecie)
 
@@ -491,6 +609,11 @@ Podzakładka **Disk space** pokazuje, ile zajmuje telemetria w folderze aplikacj
 - Dane rywali są widoczne w replayu/HUD samej gry; używaj ich do analizy **po sesji**,
   a nie jako live-coach w trakcie wyścigu — regulaminy online mogą tego zabraniać.
 - Nie publikuj cudzych nazwisk/SteamID bez potrzeby.
+
+## Licencja
+
+[MIT](LICENSE). Kod i składniki z innych projektów są wymienione w
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 

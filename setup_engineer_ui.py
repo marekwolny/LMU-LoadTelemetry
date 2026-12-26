@@ -81,7 +81,12 @@ class EngineerTab:
         self.tree.tag_configure("off", foreground=C_MUTED)
         self.tree.tag_configure("skip", foreground=C_MUTED, background=lmu_theme.GROUP)
         self.tree.bind("<Double-1>", self._toggle)
+        self.tree.bind("<<TreeviewSelect>>", self._detail)
         self.tree.pack(fill="x")
+        self.why = tk.Label(top, background=C_BG, foreground=lmu_theme.TEXT, anchor="w", justify="left",
+                            font=(FONT, 9))
+        self.why.pack(side="bottom", fill="x", pady=(4, 0))
+        lmu_theme.autowrap(self.why)
         bot = ttk.Frame(f)
         bot.pack(fill="both", expand=True)
         ttk.Label(bot, text="Setup history on this track (before / after)",
@@ -98,6 +103,12 @@ class EngineerTab:
         self.hist.tag_configure("cur", background=lmu_theme.ME)
         self.hist.bind("<Double-1>", self._hist_pick)
         self.hist.pack(fill="both", expand=True)
+
+    def _detail(self, _=None):
+        """Pelny opis zaznaczonej zmiany: w tabeli dluzsze teksty sa uciete."""
+        sel = self.tree.selection()
+        v = self.tree.item(sel[0], "values") if sel else ()
+        self.why.configure(text="  ·  ".join(str(x) for x in v[1:6] if x))
 
     # ------------------------------------------------------------ dane
     def load(self, force=False):

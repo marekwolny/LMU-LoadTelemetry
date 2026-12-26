@@ -290,19 +290,17 @@ class ProgressTab:
         rows = self.rows
         if w < 80 or h < 60:
             return
-        cv.create_text(8, 4, anchor="nw", text="BEST LAP PER SESSION", fill=T.TEXT,
-                       font=(T.HEAD, 11, "bold"))
-        lx = 190
-        for k, t in (("practice", "practice"), ("quali", "quali"), ("race", "race")):
+        def text(x, t, **kw):            # zwraca koniec napisu: polskie napisy sa dluzsze
+            return cv.bbox(cv.create_text(x, 13, anchor="w", text=t, **kw))[2]
+        small = {"fill": T.MUTED, "font": (T.FONT, 8)}
+        lx = text(8, "BEST LAP PER SESSION", fill=T.TEXT, font=(T.HEAD, 11, "bold")) + 24
+        for k in ("practice", "quali", "race"):
             cv.create_oval(lx, 9, lx + 8, 17, fill=KIND_COL[k], outline="")
-            cv.create_text(lx + 12, 13, anchor="w", text=t, fill=T.MUTED, font=(T.FONT, 8))
-            lx += 70
+            lx = text(lx + 12, k, **small) + 14
         cv.create_line(lx, 13, lx + 16, 13, fill=T.GREEN, width=2)
-        cv.create_text(lx + 20, 13, anchor="w", text="personal best", fill=T.MUTED, font=(T.FONT, 8))
-        lx += 100
+        lx = text(lx + 20, "personal best", **small) + 14
         cv.create_line(lx, 13, lx + 16, 13, fill=T.AXIS, dash=(2, 2))
-        cv.create_text(lx + 20, 13, anchor="w", text="fastest in class (session)", fill=T.MUTED,
-                       font=(T.FONT, 8))
+        text(lx + 20, "fastest in class (session)", **small)
         if not rows:
             cv.create_text(w / 2, h / 2, text="No sessions.", fill=T.MUTED, font=(T.FONT, 11))
             return

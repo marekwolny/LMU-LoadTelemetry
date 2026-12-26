@@ -32,10 +32,11 @@ import threading
 import time
 from pathlib import Path
 
+import lmu_paths
 import copilot
 import track_analysis
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA
 CACHE = BASE / "copilot_audio"
 STEP = copilot.STEP
 MIN_SPEED = 10.0          # m/s (36 km/h)
@@ -65,8 +66,9 @@ def list_refs(track: str, limit=12, log=print):
     laps, track_len = copilot.scan_cached(track)
     laps = sorted(laps, key=lambda l: l["duration"])
     refs = []
+    got = copilot._samples_many(laps[:60], track_len)
     for lap in laps[:60]:
-        s = copilot.lap_samples(lap, track_len)
+        s = got.get(copilot.lap_key(lap))
         if not s or len(s) < 50:
             continue
         tl = track_len if track_len > 500 else max(x[0] for x in s)

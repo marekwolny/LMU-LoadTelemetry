@@ -11,6 +11,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+import lmu_paths
 import brakeassist
 import lmu_theme
 import lmu_vjoy
@@ -19,7 +20,7 @@ import copilot
 import corner_view
 import lmu_chart
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA
 STOP_FILE = BASE / "copilot_audio" / ".assist_stop"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 CHILD_ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -377,7 +378,7 @@ class BrakeAssistWindow:
 
     # ------------------------------------------------------------ run
     def _base_cmd(self):
-        return [sys.executable, "-u", str(BASE / "brakeassist.py"),
+        return [sys.executable, "-u", str(lmu_paths.CODE / "brakeassist.py"),
                 "--device", str(int(self._num(self.dev_var, 1, 1, 16))), "--axis", self.axis_var.get()]
 
     def _cmd(self, extra):

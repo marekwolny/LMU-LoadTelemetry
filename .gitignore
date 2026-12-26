@@ -2,6 +2,7 @@
 records/
 analysis/
 tinypedal_laps/
+motec/
 records_*/
 analysis_*/
 !records_demo/
@@ -21,3 +22,11 @@ lmu_app_error.log
 
 # co-pilot (cache glosu i referencji)
 copilot_audio/
+vr_panels.json
+vr_windows.json
+shift_points.json
+best_laps/
+
+# budowanie aplikacji Windows
+build/
+dist/

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import bisect
-import csv
 import json
 import os
 import re
@@ -24,6 +23,7 @@ from datetime import datetime
 
 from analyze import (
     collect_traces,
+    columns,
     expand_inputs,
     fmt_lap,
     lap_key,
@@ -53,12 +53,9 @@ def driver_classes(paths, key):
                 classes.setdefault(v["driver"], v["class"])
     for p in paths:
         with open_csv(p) as fh:
-            for row in csv.DictReader(fh):
-                if (row.get("track"), row.get("session_id")) != key:
-                    continue
-                drv = row.get("driver") or ""
-                if drv and drv not in classes and row.get("car_class"):
-                    classes[drv] = row["car_class"]
+            for track, sess, drv, cls in columns(fh, "track", "session_id", "driver", "car_class"):
+                if drv and cls and drv not in classes and (track, sess) == key:
+                    classes[drv] = cls
     return classes
 
 
@@ -133,9 +130,10 @@ def main(argv=None):
         print("No input files.")
         return 2
 
-    candidates, max_d, min_best = scan_laps(paths)
+    candidates, max_d, min_best, cars = scan_laps(paths)
     covered = {(c["track"], c["session"], c["car_id"], c["driver"]) for c in candidates}
-    candidates += scan_laps_by_number(paths, covered)
+    if cars - covered:
+        candidates += scan_laps_by_number(paths, covered)
     if not candidates:
         print("No laps found.")
         return 2

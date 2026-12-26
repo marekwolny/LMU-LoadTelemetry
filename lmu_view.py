@@ -20,23 +20,26 @@ from pathlib import Path
 import tkinter as tk
 
 import lmu_theme as T
-from lmu_theme import round_rect, mix
+from lmu_theme import mix
 import lmu_chart
+from lmu_theme import round_rect
 
-# kolory z motywu (lmu_theme: ciemny "pro" albo jasny)
+# kolory systemowe iOS (lekko przyciemnione tam, gdzie na bialym byloby za jasno)
+from lmu_theme import tone
+
 PALETTE = list(T.DRIVERS)
-C_CARD = T.CARD
-C_GRID = T.GRID
-C_AXIS = T.AXIS
-C_TEXT = T.TEXT
-C_MUTED = T.MUTED
-C_GAIN = T.GAIN
-C_LOSS = T.LOSS
-C_LINE_SOFT = T.LINE
-C_ACCENT = T.ACCENT
-C_BG = T.BG
+C_CARD = tone("#ffffff")
+C_GRID = tone("#ececf0")
+C_AXIS = tone("#8e8e93")
+C_TEXT = tone("#1c1c1e")
+C_MUTED = tone("#6e6e73")
+C_GAIN = tone("#248a3d")
+C_LOSS = tone("#e0291e")
+C_LINE_SOFT = tone("#e5e5ea")
+C_ACCENT = tone("#007aff")
+C_BG = tone("#f2f2f7")
+FONT = "Segoe UI Variable Text"
 C_INK = T.INK
-FONT = T.FONT
 NUM = T.HEAD
 
 _cache: dict = {}
@@ -344,23 +347,72 @@ def nice_step(span, target):
     return 10 * mag
 
 
+class Legend(tk.Canvas):
+    """Kierowcy na wykresie: kapsulki, klik = pokaz / ukryj. Zawija sie do szerokosci okna."""
+
+    def __init__(self, master, on_click, on_style=None):
+        super().__init__(master, background=C_BG, highlightthickness=0, height=26)
+        self.on_click, self.on_style = on_click, on_style       # on_style: prawy przycisk = styl linii
+        self.items: list = []
+        self._size = None
+        self.bind("<Configure>", lambda e: self._size != e.width and self._draw())
+
+    def show(self, items):
+        """items: [(kierowca, kolor, czy na wykresie)]"""
+        self.items = items
+        self._draw()
+
+    def _draw(self):
+        self._size = w = self.winfo_width()
+        self.delete("all")
+        if w < 50:
+            return
+        k = max(1.0, self.winfo_fpixels("1i") / 96)
+        x, y, h, pad, dot = 0, 1, round(24 * k), round(8 * k), round(9 * k)
+        for n, (name, color, on) in enumerate(self.items):
+            tag = f"d{n}"
+            tid = self.create_text(0, 0, text=short(name, 22), anchor="w", fill=C_TEXT if on else C_MUTED,
+                                   font=(FONT, 9), tags=tag)
+            x0, _, x1, _ = self.bbox(tid)
+            cw = x1 - x0 + dot + 2 * pad + round(6 * k)
+            if x and x + cw > w:
+                x, y = 0, y + h + 4
+            r = h / 2
+            inner = self.create_line(x + r, y + r, x + cw - r, y + r, width=h - 2, capstyle="round",
+                                     fill=C_CARD if on else C_BG, tags=tag)
+            self.tag_lower(inner)
+            self.tag_lower(self.create_line(x + r, y + r, x + cw - r, y + r, width=h, capstyle="round",
+                                            fill=C_CARD if on else C_LINE_SOFT, tags=tag))
+            self.create_oval(x + pad, y + (h - dot) / 2, x + pad + dot, y + (h + dot) / 2, tags=tag,
+                             fill=color if on else "", outline=color, width=1.5)
+            self.coords(tid, x + pad + dot + round(6 * k), y + h / 2)
+            self.tag_bind(tag, "<Button-1>", lambda e, name=name: self.on_click(name))
+            if self.on_style:
+                self.tag_bind(tag, "<Button-3>", lambda e, name=name: self.on_style(name))
+            self.tag_bind(tag, "<Enter>", lambda e: self.configure(cursor="hand2"))
+            self.tag_bind(tag, "<Leave>", lambda e: self.configure(cursor=""))
+            x += cw + 4
+        need = y + h + 1 if self.items else 1
+        if int(self.cget("height")) != need:
+            self.configure(height=need)
+
+
 class ChartView(tk.Frame):
     # (tytul, klucz, rodzaj, waga wysokosci, tlo panelu)
-    _PT = 0.035 if T.IS_DARK else 0.05      # sila zabarwienia tla paneli
-    PANELS = [("DELTA [s]", "dl", "delta", 1.8, T.tint(T.PURPLE, _PT)),
-              ("SPEED [km/h]", "spd", "speed", 1.9, T.tint(T.ACCENT, _PT)),
-              ("THROTTLE", "thr", "pct", 1.0, T.tint(T.GREEN, _PT)),
-              ("BRAKE", "brk", "pct", 1.0, T.tint(T.RED, _PT)),
-              ("GEAR", "gear", "gear", 0.6, T.tint(T.MUTED, _PT)),
-              ("LINE [m]  top = left edge, bottom = right  ·  "
-               + ("white" if T.IS_DARK else "black") + " dashed = optimum "
+    PANELS = [("DELTA [s]", "dl", "delta", 1.8, tone("#f7f5fc")),
+              ("SPEED [km/h]", "spd", "speed", 1.9, tone("#f3f7fe")),
+              ("THROTTLE", "thr", "pct", 1.0, tone("#f2fbf4")),
+              ("BRAKE", "brk", "pct", 1.0, tone("#fef4f3")),
+              ("GEAR", "gear", "gear", 0.6, tone("#f7f7f9")),
+              ("LINE [m]  top = left edge, bottom = right  ·  dashed = optimum "
                "(fastest driver on each segment)",
-               "side", "line", 1.7, T.tint(T.GREEN, _PT * 0.8))]
-    ML, MR, MT, MB, GAP = 58, 14, 44, 24, 10
+               "side", "line", 1.7, tone("#eef5ea"))]
+    ML, MR, MT, MB, GAP = 58, 14, 52, 24, 14       # w odstepie nad panelem miesci sie jego tytul
     LANE = (18, 38)          # pasek odcinkow nad wykresami (y od-do)
     SEG_MODES = ["braking", "corners", "every 200 m", "every 100 m", "every 50 m"]
+    LOW = 520                # nizej kafelki odcinkow ustepuja miejsca wykresom
     SORTS = ["in order", "biggest loss", "biggest gain"]
-    BAR = T.mix(T.CARD, T.BG, 0.5) if T.IS_DARK else T.BG
+    BAR = tone("#f2f2f7")
 
     def __init__(self, master, on_hover=None, on_range=None, on_option=None,
                  seg_mode="braking", seg_sort="in order", **kw):
@@ -380,16 +432,19 @@ class ChartView(tk.Frame):
         self.cmp = tk.Canvas(self, background=self.BAR, highlightthickness=0, height=64)
         self.cmp.pack(fill="x")
         self.cmp.bind("<Configure>", lambda e: self._update_cmp())
+        k = max(1.0, self.winfo_fpixels("1i") / 96)       # skalowanie Windows: marginesy rosna z czcionka
+        self.ML, self.MR, self.MT, self.MB, self.GAP = (round(x * k) for x in
+                                                        (self.ML, self.MR, self.MT, self.MB, self.GAP))
+        self.LANE = tuple(round(x * k) for x in self.LANE)
         self._stats_cache = {}
+        self._plot_w = 1               # szerokosc wykresu z ostatniego rysowania
         self._job = None          # zaplanowane odswiezenie (laczy wiele zdarzen w jedna klatke)
         self._job_full = False
         self._pending_hover = None
         self._chips_key = None
         self.cv = tk.Canvas(self, background=C_CARD, highlightthickness=0, cursor="crosshair",
                             takefocus=1)
-        self.cv.pack(fill="both", expand=True)
-        tools = tk.Frame(self, background=C_CARD)
-        tools.pack(fill="x", padx=6, pady=(4, 0))
+        tools = self.tools = tk.Frame(self, background=C_CARD)
         tk.Label(tools, text="Segments", background=C_CARD, foreground=C_TEXT,
                  font=(FONT, 9, "bold")).pack(side="left", padx=(2, 6))
         from tkinter import ttk
@@ -400,16 +455,21 @@ class ChartView(tk.Frame):
         for txt, step in (("◀", -1), ("▶", 1)):
             ttk.Button(tools, text=txt, width=3,
                        command=lambda s=step: self.step_segment(s)).pack(side="left", padx=(0, 2))
-        self.seg_info = tk.Label(tools, background=C_CARD, foreground=C_MUTED, font=(FONT, 8))
-        self.seg_info.pack(side="left", padx=8)
+        self.seg_info = tk.Label(tools, background=C_CARD, foreground=C_MUTED, font=(FONT, 8), anchor="w")
+        self.seg_info.pack(side="left", padx=8, fill="x", expand=True)
         self.chipcv = tk.Canvas(self, background=C_CARD, highlightthickness=0, height=44)
-        self.chipcv.pack(fill="x", padx=6, pady=(3, 6))
+        self.chipcv.pack(side="bottom", fill="x", padx=6, pady=(3, 4))
+        tools.pack(side="bottom", fill="x", padx=6, pady=(4, 0))
+        self.cv.pack(fill="both", expand=True)
         self.chipcv.bind("<Configure>", lambda e: self._build_chips())
+        self.bind("<Configure>", lambda e: self._build_chips())
         self._drag = None
         self._pan = None
         self._hover_d = None
         self._pin = None
-        self.cv.bind("<Configure>", lambda e: self.redraw())
+        self._stale = False       # wykres zmienil sie, gdy nie byl widoczny
+        self.cv.bind("<Configure>", lambda e: self._schedule(full=True))
+        self.cv.bind("<Map>", lambda e: self._stale and self.redraw())
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda e: self._set_hover(None))
         self.cv.bind("<ButtonPress-1>", self._press)
@@ -463,15 +523,15 @@ class ChartView(tk.Frame):
 
     def _seg_color(self, v, vmax):
         if v is None or abs(v) < 0.01:
-            return T.RAISED, C_MUTED
+            return tone("#efeff4"), C_MUTED
         f = min(1.0, abs(v) / max(vmax, 0.1))
         if T.IS_DARK:
             if v > 0:
                 return mix(T.tint(C_LOSS, 0.14), T.tint(C_LOSS, 0.55), f), "#ffffff" if f > 0.5 else C_LOSS
             return mix(T.tint(C_GAIN, 0.12), T.tint(C_GAIN, 0.45), f), "#ffffff" if f > 0.5 else C_GAIN
         if v > 0:
-            return MapView._mix("#ffefee", "#ff9b94", f), "#c4170c" if f > 0.4 else C_LOSS
-        return MapView._mix("#eaf8ee", "#8ddca5", f), "#1a6e30" if f > 0.4 else C_GAIN
+            return MapView._mix(tone("#ffefee"), tone("#ff9b94"), f), tone("#c4170c") if f > 0.4 else C_LOSS
+        return MapView._mix(tone("#eaf8ee"), tone("#8ddca5"), f), tone("#1a6e30") if f > 0.4 else C_GAIN
 
     # ------------------------------------------------------------ dane
     def set_data(self, a: Analysis | None, selected: list[str], focus=None, base=None,
@@ -536,19 +596,34 @@ class ChartView(tk.Frame):
             self.on_range(self.x0, self.x1)
 
     # ------------------------------------------------------------ geometria
+    # w niskim oknie panele znikaja w tej kolejnosci, zeby reszta dala sie czytac
+    LEAST = ("gear", "side", "thr", "brk", "dl")
+
     def _active_panels(self):
+        spec = self._wanted_panels()
+        room = max(1, int((self.cv.winfo_height() - self.MT - self.MB) // (self.GAP + 26)))
+        for key in self.LEAST:
+            if len(spec) > room:
+                spec = [p for p in spec if p[1] != key]
+        return spec
+
+    def _wanted_panels(self):
         return [p for p in self.PANELS
                 if (p[2] != "delta" or self.base) and (p[2] != "line" or self.a.has_line)]
 
     def _panels(self):
         w, h = self.cv.winfo_width(), self.cv.winfo_height()
         spec = self._active_panels()
+        # za nisko na wszystkie panele: chowamy najmniej wazne zamiast ucinac dol wykresu
+        for key in ("gear", "side"):
+            if h - self.MT - self.MB < len(spec) * (22 + self.GAP):
+                spec = [p for p in spec if p[1] != key]
         total = sum(p[3] for p in spec)
         avail = h - self.MT - self.MB - self.GAP * (len(spec) - 1)
         y = self.MT
         out = []
         for title, key, kind, weight, bg in spec:
-            ph = max(28, avail * weight / total)
+            ph = 22 + max(0, avail - 22 * len(spec)) * weight / total
             lo, hi = self._yrange(key, kind)
             out.append(dict(title=title, key=key, kind=kind, bg=bg, l=self.ML, t=y,
                             r=w - self.MR, b=y + ph, lo=lo, hi=hi))
@@ -594,8 +669,7 @@ class ChartView(tk.Frame):
         return p["b"] - (v - p["lo"]) / max(p["hi"] - p["lo"], 1e-9) * (p["b"] - p["t"])
 
     def _xpix(self, d):
-        w = self.cv.winfo_width()
-        return self.ML + (d - self.x0) / max(self.x1 - self.x0, 1e-6) * (w - self.ML - self.MR)
+        return self.ML + (d - self.x0) / max(self.x1 - self.x0, 1e-6) * (self._plot_w - self.ML - self.MR)
 
     def _xdist(self, px):
         w = self.cv.winfo_width()
@@ -626,14 +700,18 @@ class ChartView(tk.Frame):
 
     def _redraw(self):
         cv = self.cv
+        self._stale = not cv.winfo_viewable()
+        if self._stale:                 # inna zakladka: narysujemy, gdy wykres sie pojawi
+            return
         cv.delete("all")
         w, h = cv.winfo_width(), cv.winfo_height()
+        self._plot_w = w
         if w < 50 or h < 50:
             return
         if not self.a or not self.selected:
             cv.create_text(w / 2, h / 2, fill=C_MUTED, font=(FONT, 11),
                            text="No data to chart." if not self.a else
-                           "Select drivers in the Results tab.")
+                           "Select drivers in Results → Ranking.")
             return
         panels = self._panels()
         self._pcache = panels
@@ -662,7 +740,7 @@ class ChartView(tk.Frame):
             while v <= p["hi"] + 1e-9:
                 py = self._y(p, v)
                 zero = p["kind"] == "delta" and abs(v) < 1e-9
-                cv.create_line(p["l"], py, p["r"], py, fill=mix(C_CARD, T.PURPLE, 0.55) if zero else C_GRID,
+                cv.create_line(p["l"], py, p["r"], py, fill=tone("#a39bb8") if zero else C_GRID,
                                width=1.4 if zero else 1)
                 v += ys
             if p["kind"] == "line" and self.a.edges:
@@ -679,10 +757,12 @@ class ChartView(tk.Frame):
                 i0 = max(0, bisect.bisect_left(tr["d"], self.x0) - 1)
                 i1 = min(len(tr["d"]), bisect.bisect_right(tr["d"], self.x1) + 1)
                 stride = max(1, (i1 - i0) // max(400, int(p["r"] - p["l"])))
-                pts = []
-                for i in range(i0, i1, stride):
-                    pts.append(self._xpix(tr["d"][i]))
-                    pts.append(self._y(p, vals[i]))
+                kx = (w - self.ML - self.MR) / max(self.x1 - self.x0, 1e-6)
+                bx = self.ML - self.x0 * kx
+                ky = (p["b"] - p["t"]) / max(p["hi"] - p["lo"], 1e-9)
+                by = p["b"] + p["lo"] * ky
+                pts = [c for d, v in zip(tr["d"][i0:i1:stride], vals[i0:i1:stride])
+                       for c in (bx + d * kx, by - v * ky)]
                 if len(pts) >= 4:
                     width = 2.4 if n == self.focus else (1.9 if n == self.base else 1.3)
                     est = p["key"] in ("thr", "brk") and n in self.a.estimated
@@ -702,12 +782,11 @@ class ChartView(tk.Frame):
                 title += f"  vs {short(self.base, 20)}   (up = slower, down = faster)"
             if p["key"] in ("thr", "brk") and any(n in self.a.estimated for n in self.selected):
                 title += "   ·  dashed = rebuilt from speed (online rival inputs are delayed)"
-            tid = cv.create_text(p["l"] + 8, p["t"] + 3, anchor="nw", text=title, fill=C_MUTED,
-                                 font=(NUM, 8))
-            bx = cv.bbox(tid)
-            rid = cv.create_rectangle(bx[0] - 4, bx[1] - 1, bx[2] + 4, bx[3] + 1,
-                                      fill=p["bg"], outline="")
-            cv.tag_raise(tid, rid)
+            tid = cv.create_text(p["l"] + 2, p["t"], anchor="sw", text=title, fill=C_MUTED,
+                                 font=(FONT, 8, "bold"))
+            while "  " in title and cv.bbox(tid)[2] > w - 4:
+                title = title.rsplit("  ", 1)[0].rstrip(" ·")
+                cv.itemconfigure(tid, text=title)
         zoomed = self.x0 > 0.5 or self.x1 < self.a.track_len - 0.5
         if zoomed:
             cv.create_text(w - self.MR, 4, anchor="ne", fill=C_MUTED, font=(FONT, 8),
@@ -747,7 +826,7 @@ class ChartView(tk.Frame):
             if s0 > 0 and self.x0 <= s0 <= self.x1:
                 px = self._xpix(s0)
                 for p in panels:
-                    cv.create_line(px, p["t"], px, p["b"], fill=mix(C_CARD, C_AXIS, 0.25 if many else 0.45),
+                    cv.create_line(px, p["t"], px, p["b"], fill=tone("#e9e3ec") if many else tone("#d8d2e0"),
                                    dash=(2, 4) if many else (3, 3))
         cv.tag_bind("lane", "<Enter>", lambda e: cv.configure(cursor="hand2"))
         cv.tag_bind("lane", "<Leave>", lambda e: cv.configure(cursor="crosshair"))
@@ -763,9 +842,9 @@ class ChartView(tk.Frame):
         top = [(self._xpix(ed[i]), self._y(p, el[i])) for i in idx]
         bot = [(self._xpix(ed[i]), self._y(p, er[i])) for i in idx]
         poly = [c for xy in top + bot[::-1] for c in xy]
-        self.cv.create_polygon(*poly, fill=mix(C_CARD, C_AXIS, 0.22), outline="")
-        self.cv.create_line(*[c for xy in top for c in xy], fill=mix(C_CARD, C_AXIS, 0.8), width=2, dash=(6, 3))
-        self.cv.create_line(*[c for xy in bot for c in xy], fill=mix(C_CARD, C_AXIS, 0.8), width=2, dash=(6, 3))
+        self.cv.create_polygon(*poly, fill=tone("#dfdfe5"), outline="")
+        self.cv.create_line(*[c for xy in top for c in xy], fill=tone("#636366"), width=2, dash=(6, 3))
+        self.cv.create_line(*[c for xy in bot for c in xy], fill=tone("#636366"), width=2, dash=(6, 3))
 
     def _draw_optimal(self, p):
         for s0, s1, n in self.a.optimal:
@@ -778,7 +857,7 @@ class ChartView(tk.Frame):
             pts = [c for i in range(i0, i1, stride)
                    for c in (self._xpix(tr["d"][i]), self._y(p, tr["side"][i]))]
             if len(pts) >= 4:
-                self.cv.create_line(*pts, fill=C_INK, width=2, dash=(5, 3))
+                self.cv.create_line(*pts, fill=tone("#1c1c1e"), width=2, dash=(5, 3))
 
     def _draw_cursor(self):
         cv = self.cv
@@ -794,7 +873,7 @@ class ChartView(tk.Frame):
             cv.create_polygon(pp - 5, panels[0]["t"] - 6, pp + 5, panels[0]["t"] - 6,
                               pp, panels[0]["t"], fill=C_ACCENT, outline="", tags="cursor")
         px = self._xpix(d)
-        cv.create_line(px, panels[0]["t"], px, panels[-1]["b"], fill=mix(C_CARD, C_INK, 0.7), tags="cursor")
+        cv.create_line(px, panels[0]["t"], px, panels[-1]["b"], fill=tone("#1c1c1e"), tags="cursor")
         right = px < self.cv.winfo_width() - 110
         show = [n for n in (self.focus, self.base) if n in self.selected] or self.selected[:2]
         show += [n for n in self.selected if n not in show][:2]
@@ -834,23 +913,28 @@ class ChartView(tk.Frame):
     # ------------------------------------------------------------ pasek ja vs rywal
     # Rysowany na Canvasie o stalej wysokosci: zadnych nowych widgetow przy ruchu myszy,
     # wiec Tk nie przelicza ukladu calego okna.
-    def _runs(self, x, y, runs):
-        """Ciag kolorowych tekstow od x; zwraca x konca."""
+    def _runs(self, x, y, runs, limit=None):
+        """Ciag kolorowych tekstow od x; zwraca x konca. Dalej niz `limit` nic nie wchodzi."""
         cv = self.cmp
         items = []
         for text, fg, font in runs:
             tid = cv.create_text(x, y, text=text, fill=fg, font=font, anchor="w")
             bx = cv.bbox(tid)
+            if limit and bx and bx[2] > limit:
+                cv.delete(tid)
+                while items and cv.itemcget(items[-1], "text").endswith((": ", " · ", "·   ")):
+                    cv.delete(items.pop())          # podpis bez wartosci
+                break
             x = bx[2] if bx else x
             items.append(tid)
         return x
 
-    def _side(self, name, t, x, right=False):
+    def _side(self, name, t, x, chars, right=False):
         cv, a = self.cmp, self.a
         y = 17
         if not right:
             cv.create_rectangle(x, y - 5, x + 10, y + 5, fill=a.colors[name], outline="")
-            x = self._runs(x + 16, y, [(short(name, 22), C_TEXT, (FONT, 9, "bold"))])
+            x = self._runs(x + 16, y, [(short(name, chars) if chars else "", C_TEXT, (FONT, 9, "bold"))])
             tid = cv.create_text(x + 14, y, text=fmt_lap(t), anchor="w", fill=C_TEXT,
                                  font=(NUM, 13, "bold"))
             bx = cv.bbox(tid)
@@ -862,7 +946,7 @@ class ChartView(tk.Frame):
         bx = cv.bbox(tid)
         r = round_rect(cv, bx[0] - 7, bx[1] - 2, bx[2] + 7, bx[3] + 2, 4, fill=C_CARD, outline="")
         cv.tag_raise(tid, r)
-        nid = cv.create_text(bx[0] - 14, y, text=short(name, 22), anchor="e", fill=C_TEXT,
+        nid = cv.create_text(bx[0] - 14, y, text=short(name, chars) if chars else "", anchor="e", fill=C_TEXT,
                              font=(FONT, 9, "bold"))
         nb = cv.bbox(nid)
         cv.create_rectangle(nb[0] - 16, y - 5, nb[0] - 6, y + 5, fill=a.colors[name], outline="")
@@ -889,13 +973,18 @@ class ChartView(tk.Frame):
             tf, tb = a.t_at(self.focus, d), a.t_at(self.base, d)
             where = f"{d:.0f} m" + ("  📌" if self._pin is not None and d == self._pin else "")
         delta = (tf - tb) if (tf is not None and tb is not None) else None
-        xl = self._side(self.focus, tf, 10)
-        xr = self._side(self.base, tb, W - 12, right=True)
+        k = max(1.0, self.winfo_fpixels("1i") / 96)
+        for chars in (22, 10, 0):           # nazwiska skracaja sie, zeby delta zawsze miala miejsce
+            cv.delete("all")
+            xl = self._side(self.focus, tf, 10, chars)
+            xr = self._side(self.base, tb, W - 12, chars, right=True)
+            if xr - xl > 130 * k:
+                break
         runs = []
         if delta is not None:
             col = C_LOSS if delta > 0.0005 else (C_GAIN if delta < -0.0005 else C_TEXT)
             what = "losing" if delta > 0.0005 else ("gaining" if delta < -0.0005 else "even")
-            runs += [(f"{delta:+.3f} s", col, (NUM, 16, "bold")),
+            runs += [(f"{delta:+.3f} s", col, (NUM, 16 if xr - xl > 130 * k else 12, "bold")),
                      (f"   {where} · {what}", C_MUTED, (FONT, 9))]
         if d is not None and a.optimal:
             on = a.optimal_driver(d)
@@ -904,7 +993,7 @@ class ChartView(tk.Frame):
         while runs:
             end = self._runs(0, 17, runs)
             ids = cv.find_all()[-len(runs):]
-            x0 = max(xl + 16, (xl + xr) / 2 - end / 2)
+            x0 = max(xl + 8, (xl + xr) / 2 - end / 2)
             if x0 + end <= xr - 12 or len(runs) == 1:
                 for tid in ids:
                     cv.move(tid, x0, 0)
@@ -934,7 +1023,8 @@ class ChartView(tk.Frame):
                     ("   ·   biggest gain: ", C_MUTED, reg),
                     (f"{lo[1]} {lo[0]:+.3f} s", C_GAIN, bold),
                     (f"   ·   total loss {lost:.2f} s on {sum(v > 0 for v, _ in pairs)} of "
-                     f"{len(pairs)} segments  ·  ◀ ▶ / arrow keys = next segment", C_MUTED, reg)])
+                     f"{len(pairs)} segments", C_MUTED, reg),
+                    ("  ·  ◀ ▶ / arrow keys = next segment", C_MUTED, reg)], W - 6)
             return
         name, s0, s1 = segs[i]
         key = (id(a), self.seg_mode.get(), self.focus, self.base, s0, s1)
@@ -974,7 +1064,7 @@ class ChartView(tk.Frame):
             txt = ("same full-throttle point" if abs(dd) < 3 else
                    f"full throttle {abs(dd):.0f} m {'later' if dd > 0 else 'earlier'}")
             runs.append((f"  ·  {txt}", C_LOSS if dd >= 3 else (C_GAIN if dd <= -3 else C_TEXT), reg))
-        self._runs(10, y, runs)
+        self._runs(10, y, runs, W - 6)
         # dowolny zakres = zoom (wlasny odcinek)
         tol = max(30.0, (s1 - s0) * 0.12)
         if self._seg_index() is not None and (abs(self.x0 - s0) > tol or abs(self.x1 - s1) > tol):
@@ -991,14 +1081,20 @@ class ChartView(tk.Frame):
     def _build_chips(self):
         cv = self.chipcv
         a = self.a
+        k, h = max(1.0, self.winfo_fpixels("1i") / 96), self.winfo_height()
+        low, tiny = h < self.LOW * k, h < 300 * k   # niskie okno: te same odcinki sa juz w pasku nad wykresem
         key = (id(a), self.seg_mode.get(), self.seg_sort.get(), self.focus, self.base,
-               self._seg_index(), cv.winfo_width())
+               self._seg_index(), cv.winfo_width(), low, tiny)
         if key == self._chips_key:
             return
         self._chips_key = key
         cv.delete("all")
         segs = self.segs()
-        if not a or not segs:
+        if tiny:
+            self.tools.pack_forget()
+        elif not self.tools.winfo_manager():
+            self.tools.pack(side="bottom", fill="x", padx=6, pady=(4, 0), before=self.cv)
+        if not a or not segs or low:
             if int(cv.cget("height")) != 4:
                 cv.configure(height=4)
             self.seg_info.configure(text="")
@@ -1011,7 +1107,7 @@ class ChartView(tk.Frame):
             sgn = -1 if srt == "biggest loss" else 1
             order.sort(key=lambda k: sgn * vals[k] if vals[k] is not None else 1e9)
         act = self._seg_index()
-        compact = len(segs) > 24
+        compact = len(segs) > 24 or self.winfo_height() < 560      # niskie okno: miejsce dla wykresow
         W = cv.winfo_width()
         if W < 50:
             return
@@ -1164,9 +1260,12 @@ class MapView(tk.Frame):
         self.rival = None                 # z kim porownujemy linie w przyblizeniu
         self.range = None
         self.hover = None
+        self.ghost = None                 # {kierowca: dystans} podczas odtwarzania okrazen
         self.cv = tk.Canvas(self, background=C_CARD, highlightthickness=0, cursor="hand2")
         self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Configure>", lambda e: self.redraw())
+        self._stale, self._job = False, None
+        self.cv.bind("<Configure>", lambda e: self._redraw_soon())
+        self.cv.bind("<Map>", lambda e: self._stale and self.redraw())
         self.cv.bind("<Button-1>", self._click)
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda e: self.on_hover and self.on_hover(None))
@@ -1203,6 +1302,10 @@ class MapView(tk.Frame):
         self.hover = d
         self._draw_hover()
 
+    def set_ghost(self, ghost):
+        self.ghost = ghost
+        self._draw_hover()
+
     def _transform(self):
         tr = self.a.traces[self.base]
         w, h = self.cv.winfo_width(), self.cv.winfo_height() - 18
@@ -1221,6 +1324,11 @@ class MapView(tk.Frame):
         X, Y = self._T
         return X(tr["x"][i]), Y(tr["z"][i])
 
+    def _redraw_soon(self):
+        """Kilka zmian rozmiaru naraz = jedno rysowanie."""
+        if self._job is None:
+            self._job = self.after(8, self.redraw)
+
     def redraw(self):
         real = self.cv
         self.cv = lmu_chart.AACanvas(real)
@@ -1232,6 +1340,12 @@ class MapView(tk.Frame):
 
     def _redraw(self):
         cv = self.cv
+        if self._job is not None:
+            self.after_cancel(self._job)
+            self._job = None
+        self._stale = not cv.winfo_viewable()
+        if self._stale:                 # inna zakladka: narysujemy, gdy mapa sie pojawi
+            return
         cv.delete("all")
         w, h = cv.winfo_width(), cv.winfo_height()
         if w < 50 or h < 50:
@@ -1249,9 +1363,8 @@ class MapView(tk.Frame):
         pts = []
         for i in range(0, n, stride):
             pts += [X(tr["x"][i]), Y(tr["z"][i])]
-        cv.create_line(*pts, fill=mix(C_CARD, C_AXIS, 0.35), width=11, capstyle="round", joinstyle="round")
-        cv.create_line(*pts, fill=mix(C_CARD, C_AXIS, 0.12) if T.IS_DARK else "#f5f5f8", width=5,
-                       capstyle="round", joinstyle="round")
+        cv.create_line(*pts, fill=tone("#dcdce2"), width=11, capstyle="round", joinstyle="round")
+        cv.create_line(*pts, fill=tone("#f5f5f8"), width=5, capstyle="round", joinstyle="round")
         if self.delta_vs:
             # zysk/strata na kazde ~20 m: zielony = szybciej, czerwony = wolniej
             dl = tr.get("dl") or []
@@ -1262,8 +1375,7 @@ class MapView(tk.Frame):
                 if abs(rate) < 0.002:
                     continue
                 f = min(1.0, abs(rate) / 0.02)
-                col = (self._mix(T.tint(C_GAIN, 0.3), C_GAIN, f) if rate < 0
-                       else self._mix(T.tint(C_LOSS, 0.3), C_LOSS, f))
+                col = self._mix(tone("#bdeac9"), tone("#28b14c"), f) if rate < 0 else self._mix(tone("#ffc9c5"), tone("#ff3b30"), f)
                 cv.create_line(X(tr["x"][i]), Y(tr["z"][i]), X(tr["x"][j]), Y(tr["z"][j]),
                                fill=col, width=6, capstyle="round")
             legend = (f"{short(self.base, 14)} vs {short(self.delta_vs, 14)}:  "
@@ -1273,9 +1385,9 @@ class MapView(tk.Frame):
                 j = i + stride
                 brk, thr = tr["brk"][i], tr["thr"][i]
                 if brk > 0.05:
-                    col = T.RED if brk > 0.5 else T.tint(T.RED, 0.5)
+                    col = tone("#ff3b30") if brk > 0.5 else tone("#ff9b94")
                 elif thr < 0.95:
-                    col = T.ORANGE
+                    col = tone("#ff9500")
                 else:
                     continue
                 cv.create_line(X(tr["x"][i]), Y(tr["z"][i]), X(tr["x"][j]), Y(tr["z"][j]),
@@ -1290,7 +1402,7 @@ class MapView(tk.Frame):
             if not p:
                 continue
             x, y = p
-            cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill=T.HOVER if T.IS_DARK else "#3a3a3c", outline=C_AXIS if T.IS_DARK else C_CARD, width=1.5 if T.IS_DARK else 2)
+            cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill=tone("#3a3a3c"), outline=C_CARD, width=2)
             cv.create_text(x, y, text=z.get("corner", "").lstrip("HB"), fill="#ffffff",
                            font=(FONT, 7, "bold"))
         cv.create_text(8, h - 4, anchor="sw", fill=C_MUTED, font=(FONT, 8), text=legend)
@@ -1478,19 +1590,21 @@ class MapView(tk.Frame):
         cv.create_line(14, hh - 4, 14 + sx, hh - 4, fill=self.D_TXT, width=2)
         cv.create_text(18 + sx, hh - 4, anchor="w", text="10 m", fill=self.D_TXT, font=(FONT, 8))
         lx, ly = 10, h - 12
-        items = [(self.C_BRK, "brake"), (self.C_COAST, "coast / partial throttle"),
-                 (self.C_THR, "full throttle")]
-        for c, txt in items:
-            cv.create_line(lx, ly, lx + 16, ly, fill=c, width=4, capstyle="round")
-            tid = cv.create_text(lx + 22, ly, anchor="w", text=txt, fill=self.D_TXT, font=(FONT, 8))
-            lx = cv.bbox(tid)[2] + 14
+        items = [(16, {"fill": self.C_BRK, "width": 4, "capstyle": "round"}, "brake"),
+                 (16, {"fill": self.C_COAST, "width": 4, "capstyle": "round"}, "coast / partial throttle"),
+                 (16, {"fill": self.C_THR, "width": 4, "capstyle": "round"}, "full throttle")]
         if rival:
-            cv.create_line(lx, ly, lx + 22, ly, fill=self.C_RIVAL, width=2, dash=(5, 3))
-            tid = cv.create_text(lx + 28, ly, anchor="w", text=short(rival, 14), fill=self.D_TXT,
-                                 font=(FONT, 8))
+            items.append((22, {"fill": self.C_RIVAL, "width": 2, "dash": (5, 3)}, short(rival, 14)))
+        items.append((0, None, "▲ braking  ● apex  ● throttle  ·  double-click chart = whole track"))
+        for ln, look, txt in items:         # wchodzi tyle, ile sie miesci na szerokosc
+            tid = cv.create_text(lx + (ln + 6 if ln else 0), ly, anchor="w", text=txt, font=(FONT, 8),
+                                 fill=self.D_TXT if look else "#8e8e93")
+            if cv.bbox(tid)[2] > w - 6:
+                cv.delete(tid)
+                break
+            if look:
+                cv.create_line(lx, ly, lx + ln, ly, **look)
             lx = cv.bbox(tid)[2] + 14
-        cv.create_text(lx, ly, anchor="w", fill="#8e8e93", font=(FONT, 8),
-                       text="▲ braking  ● apex  ● throttle  ·  double-click chart = whole track")
         cv.create_text(12, 10, anchor="nw", fill=self.D_TXT, font=(FONT, 10, "bold"),
                        text=f"{short(focus, 18)}" + (f"  vs  {short(rival, 18)}" if rival else ""))
         cv.create_text(12, 28, anchor="nw", fill="#8e8e93", font=(FONT, 8),
@@ -1579,7 +1693,7 @@ class MapView(tk.Frame):
     def _draw_range(self):
         cv = self.cv
         cv.delete("range")
-        if not self.a or not self.base or not self.range or not hasattr(self, "_T"):
+        if self._stale or not self.a or not self.base or not self.range or not hasattr(self, "_T"):
             return
         d0, d1 = self.range
         if d0 <= 0.5 and d1 >= self.a.track_len - 0.5:
@@ -1592,14 +1706,18 @@ class MapView(tk.Frame):
         for i in range(i0, i1, max(1, (i1 - i0) // 400)):
             pts += [X(tr["x"][i]), Y(tr["z"][i])]
         if len(pts) >= 4:
-            cv.create_line(*pts, fill=mix(C_CARD, C_ACCENT, 0.35), width=15, capstyle="round",
+            cv.create_line(*pts, fill=tone("#9ccaff"), width=15, capstyle="round",
                            joinstyle="round", tags="range")
             cv.tag_lower("range")
 
     def _draw_hover(self):
         cv = self.cv
         cv.delete("hover")
-        if self.hover is None or not self.a or not hasattr(self, "_T"):
+        if self._stale or not self.a or not hasattr(self, "_T"):
+            return
+        if self.ghost:
+            return self._draw_ghost()
+        if self.hover is None:
             return
         if self._detail():
             rival = self.rival if self.rival in self.a.traces and self.rival != self.base else None
@@ -1613,6 +1731,19 @@ class MapView(tk.Frame):
                 x, y = p
                 cv.create_oval(x - 5, y - 5, x + 5, y + 5, fill=self.a.colors[name],
                                outline=C_CARD, width=2, tags="hover")
+
+    def _draw_ghost(self):
+        """Odtwarzanie: kazde auto na swoim dystansie (ten sam czas od startu)."""
+        for name in sorted(self.ghost, key=lambda n: n == self.base):     # self.base na wierzchu
+            col = self.a.colors[name]
+            if self._detail():
+                self._car(name, self.ghost[name], col if name == self.base else "#e5e5ea")
+                continue
+            p = self._pt(name, self.ghost[name])
+            if p:
+                x, y = p
+                self.cv.create_oval(x - 7, y - 7, x + 7, y + 7, fill=col, outline=C_CARD, width=2,
+                                    tags="hover")
 
     def _nearest(self, ex, ey):
         if not self.a or not self.base or not hasattr(self, "_T"):
