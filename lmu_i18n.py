@@ -45,11 +45,12 @@ def _compile():
         rx = "".join("(.+?)" if p == "{}" else f"({NUM})" if p == "{#}" else "s?" if p == "(s)"
                      else re.escape(p) for p in parts)
         fixed = [p for p in parts if not _TOKEN.fullmatch(p)]
-        patterns.append((-sum(map(len, fixed)), max(fixed, key=len), re.compile(rx, re.S), pl))
+        patterns.append((-sum(map(len, fixed)), max(fixed, key=len), rx, pl))
     return exact, sorted(patterns, key=lambda p: p[0])      # najpierw najdokladniejsze
 
 
 EXACT, PATTERNS = _compile()
+_regex = lru_cache(maxsize=None)(lambda rx: re.compile(rx, re.S))      # kompilowane dopiero, gdy potrzebne
 
 
 def _form(n, forms):
@@ -92,7 +93,7 @@ def polish(s: str) -> str:
         return _join(lead, EXACT[core], trail)
     for _, word, rx, pl in PATTERNS:
         if word in core:
-            m = rx.fullmatch(core)
+            m = _regex(rx).fullmatch(core)
             if m:
                 return _join(lead, _fill(pl, m.groups()), trail)
     for rx in _SPLITS:                      # opis sklejony z kawalkow: kazdy osobno

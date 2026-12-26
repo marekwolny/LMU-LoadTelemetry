@@ -133,10 +133,11 @@ def _pixel(layers, x, y):
     return bytes((int(r + .5), int(g + .5), int(b + .5), int(a * 255 + .5)))
 
 
-def image(w, h, layers, margin=None):
+def image(w, h, layers, margin=None, mirror=False, flip=False):
     """layers: lista (sdf(x, y) -> float, kolor, alfa, miekkosc) od spodu do gory.
     margin: ksztalt jest staly dalej niz `margin` px od krawedzi - liczymy tylko brzegi,
-    a srodek powielamy (duze obrazki generuja sie wtedy w milisekundach)."""
+    a srodek powielamy (duze obrazki generuja sie wtedy w milisekundach).
+    mirror / flip: prawa strona / dol to odbicie lewej / gory - liczymy je raz."""
     m = margin
     cols = m is not None and 2 * m + 1 < w      # srodkowe kolumny takie same
     rows = m is not None and 2 * m + 1 < h      # srodkowe wiersze takie same
@@ -144,13 +145,16 @@ def image(w, h, layers, margin=None):
     def row(y):
         if not cols:
             return b"".join(_pixel(layers, x, y) for x in range(w))
-        return (b"".join(_pixel(layers, x, y) for x in range(m))
-                + _pixel(layers, m, y) * (w - 2 * m)
-                + b"".join(_pixel(layers, x, y) for x in range(w - m, w)))
+        left = [_pixel(layers, x, y) for x in range(m)]
+        right = left[::-1] if mirror else [_pixel(layers, x, y) for x in range(w - m, w)]
+        return b"".join(left) + _pixel(layers, m, y) * (w - 2 * m) + b"".join(right)
 
     if rows:
-        px = b"".join([row(y) for y in range(m)] + [row(m)] * (h - 2 * m)
-                      + [row(y) for y in range(h - m, h)])
+        top = [row(y) for y in range(m)]
+        px = b"".join(top + [row(m)] * (h - 2 * m) + (top[::-1] if flip else [row(y) for y in range(h - m, h)]))
+    elif flip:
+        top = [row(y) for y in range((h + 1) // 2)]
+        px = b"".join(top + top[:h // 2][::-1])
     else:
         px = b"".join(row(y) for y in range(h))
     img = tk.PhotoImage(data=base64.b64encode(_png(w, h, px)), format="png")
@@ -169,7 +173,7 @@ def rounded(w, h, r, fill, alpha=1.0, border=None, shadow=0, pad=0):
                        fill, alpha, 0))
     else:
         layers.append((lambda x, y: _sdf_box(x, y, x0, y0, x1, y1, r), fill, alpha, 0))
-    return image(w, h, layers, margin=r + pad + 3)
+    return image(w, h, layers, margin=r + pad + 3, mirror=True, flip=not shadow)
 
 
 def switch(on):

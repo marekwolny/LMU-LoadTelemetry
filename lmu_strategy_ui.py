@@ -16,6 +16,7 @@ import lmu_gameapi
 import lmu_laps
 import lmu_strategy as S
 import lmu_theme
+import lmu_work
 from lmu_view import FONT, fmt_lap
 
 BG, CARD, TEXT, MUTED, LINE = lmu_theme.BG, lmu_theme.CARD, lmu_theme.TEXT, lmu_theme.MUTED, lmu_theme.LINE
@@ -290,10 +291,10 @@ class StrategyTab:
             try:
                 if length <= 0:
                     raise ValueError("unknown track length")
-                d = lmu_laps.cached(path, self.app.laps_cache, length, player=player)
+                d = lmu_work.call("lmu_laps", "cached", path, self.app.laps_cache, length, None, None, player)
                 me = d.get("me")
                 data = {"laps": d["drivers"][me]["laps"] if me else [], "len": length,
-                        "scan": S.cached(path, base / "_stops", player, length)}
+                        "scan": lmu_work.call("lmu_strategy", "cached", path, base / "_stops", player, length)}
             except Exception as e:
                 data = {"laps": [], "len": length, "scan": {"cars": {}, "stops": [], "grid": []},
                         "error": f"{type(e).__name__}: {e}"}

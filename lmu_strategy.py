@@ -45,17 +45,22 @@ def scan(path: Path, player: str | None, track_len: float) -> dict:
             ix.get(k) for k in ("car_id", "car_class", "fuel", "virtual_energy", "lap_dist", "lap_start_et",
                                 "throttle", "brake", "car_et"))
         g = lambda row, i: row[i] if i is not None else ""
-        cur = None
+        cur, mine, width = None, {}, len(head)
         for row in r:
-            if len(row) < len(head):
+            if len(row) < width:
                 continue
             et, lap, v = f(g(row, i_cet)) or f(row[i_et]), f(row[i_lap]), f(row[i_v])
             if et is None or lap is None or v is None:
                 continue
             lap, name = int(lap), row[i_drv]
             key = g(row, i_id) or name
-            me = lmu_laps.same(name, player)
-            fuel, ve = f(g(row, i_fuel)), f(g(row, i_ve))
+            me = mine.get(name)
+            if me is None:
+                me = mine[name] = lmu_laps.same(name, player)
+            pit = lmu_laps._yes(row[i_pit])
+            fuel = ve = None
+            if me or pit:                                   # rywal na torze: paliwo nie jest potrzebne
+                fuel, ve = f(g(row, i_fuel)), f(g(row, i_ve))
             c = cars.get(key)
             if c is None:
                 c = cars[key] = {"driver": name, "drivers": [], "cls": g(row, i_cls), "me": False, "lap0": lap,
@@ -65,7 +70,6 @@ def scan(path: Path, player: str | None, track_len: float) -> dict:
             if not c["drivers"] or c["drivers"][-1][0] != name:
                 c["drivers"].append([name, lap])            # zmiana kierowcy w tym samym aucie
             dt, c["prev"] = min(max(et - c["prev"], 0.0), 1.0), et
-            pit = lmu_laps._yes(row[i_pit])
             s = c["stop"]
             if pit and c["pit"] is False:
                 s = c["stop"] = {"car": key, "driver": name, "lap": lap, "in": et, "still": 0.0, "f0": fuel,

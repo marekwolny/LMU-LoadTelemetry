@@ -350,6 +350,7 @@ class ChartView(tk.Frame):
                                                         (self.ML, self.MR, self.MT, self.MB, self.GAP))
         self.LANE = tuple(round(x * k) for x in self.LANE)
         self._stats_cache = {}
+        self._plot_w = 1               # szerokosc wykresu z ostatniego rysowania
         self._job = None          # zaplanowane odswiezenie (laczy wiele zdarzen w jedna klatke)
         self._job_full = False
         self._pending_hover = None
@@ -378,7 +379,9 @@ class ChartView(tk.Frame):
         self._pan = None
         self._hover_d = None
         self._pin = None
-        self.cv.bind("<Configure>", lambda e: self.redraw())
+        self._stale = False       # wykres zmienil sie, gdy nie byl widoczny
+        self.cv.bind("<Configure>", lambda e: self._schedule(full=True))
+        self.cv.bind("<Map>", lambda e: self._stale and self.redraw())
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda e: self._set_hover(None))
         self.cv.bind("<ButtonPress-1>", self._press)
@@ -563,8 +566,7 @@ class ChartView(tk.Frame):
         return p["b"] - (v - p["lo"]) / max(p["hi"] - p["lo"], 1e-9) * (p["b"] - p["t"])
 
     def _xpix(self, d):
-        w = self.cv.winfo_width()
-        return self.ML + (d - self.x0) / max(self.x1 - self.x0, 1e-6) * (w - self.ML - self.MR)
+        return self.ML + (d - self.x0) / max(self.x1 - self.x0, 1e-6) * (self._plot_w - self.ML - self.MR)
 
     def _xdist(self, px):
         w = self.cv.winfo_width()
@@ -585,8 +587,12 @@ class ChartView(tk.Frame):
     # ------------------------------------------------------------ rysowanie
     def redraw(self):
         cv = self.cv
+        self._stale = not cv.winfo_viewable()
+        if self._stale:                 # inna zakladka: narysujemy, gdy wykres sie pojawi
+            return
         cv.delete("all")
         w, h = cv.winfo_width(), cv.winfo_height()
+        self._plot_w = w
         if w < 50 or h < 50:
             return
         if not self.a or not self.selected:
@@ -638,10 +644,12 @@ class ChartView(tk.Frame):
                 i0 = max(0, bisect.bisect_left(tr["d"], self.x0) - 1)
                 i1 = min(len(tr["d"]), bisect.bisect_right(tr["d"], self.x1) + 1)
                 stride = max(1, (i1 - i0) // max(400, int(p["r"] - p["l"])))
-                pts = []
-                for i in range(i0, i1, stride):
-                    pts.append(self._xpix(tr["d"][i]))
-                    pts.append(self._y(p, vals[i]))
+                kx = (w - self.ML - self.MR) / max(self.x1 - self.x0, 1e-6)
+                bx = self.ML - self.x0 * kx
+                ky = (p["b"] - p["t"]) / max(p["hi"] - p["lo"], 1e-9)
+                by = p["b"] + p["lo"] * ky
+                pts = [c for d, v in zip(tr["d"][i0:i1:stride], vals[i0:i1:stride])
+                       for c in (bx + d * kx, by - v * ky)]
                 if len(pts) >= 4:
                     width = 2.4 if n == self.focus else (1.9 if n == self.base else 1.3)
                     est = p["key"] in ("thr", "brk") and n in self.a.estimated
@@ -1123,7 +1131,9 @@ class MapView(tk.Frame):
         self.ghost = None                 # {kierowca: dystans} podczas odtwarzania okrazen
         self.cv = tk.Canvas(self, background=C_CARD, highlightthickness=0, cursor="hand2")
         self.cv.pack(fill="both", expand=True)
-        self.cv.bind("<Configure>", lambda e: self.redraw())
+        self._stale, self._job = False, None
+        self.cv.bind("<Configure>", lambda e: self._redraw_soon())
+        self.cv.bind("<Map>", lambda e: self._stale and self.redraw())
         self.cv.bind("<Button-1>", self._click)
         self.cv.bind("<Motion>", self._motion)
         self.cv.bind("<Leave>", lambda e: self.on_hover and self.on_hover(None))
@@ -1182,8 +1192,19 @@ class MapView(tk.Frame):
         X, Y = self._T
         return X(tr["x"][i]), Y(tr["z"][i])
 
+    def _redraw_soon(self):
+        """Kilka zmian rozmiaru naraz = jedno rysowanie."""
+        if self._job is None:
+            self._job = self.after(8, self.redraw)
+
     def redraw(self):
         cv = self.cv
+        if self._job is not None:
+            self.after_cancel(self._job)
+            self._job = None
+        self._stale = not cv.winfo_viewable()
+        if self._stale:                 # inna zakladka: narysujemy, gdy mapa sie pojawi
+            return
         cv.delete("all")
         w, h = cv.winfo_width(), cv.winfo_height()
         if w < 50 or h < 50:
@@ -1529,7 +1550,7 @@ class MapView(tk.Frame):
     def _draw_range(self):
         cv = self.cv
         cv.delete("range")
-        if not self.a or not self.base or not self.range or not hasattr(self, "_T"):
+        if self._stale or not self.a or not self.base or not self.range or not hasattr(self, "_T"):
             return
         d0, d1 = self.range
         if d0 <= 0.5 and d1 >= self.a.track_len - 0.5:
@@ -1549,7 +1570,7 @@ class MapView(tk.Frame):
     def _draw_hover(self):
         cv = self.cv
         cv.delete("hover")
-        if not self.a or not hasattr(self, "_T"):
+        if self._stale or not self.a or not hasattr(self, "_T"):
             return
         if self.ghost:
             return self._draw_ghost()

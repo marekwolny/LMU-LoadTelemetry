@@ -15,6 +15,7 @@ from tkinter import ttk
 import lmu_laps
 import lmu_technique
 import lmu_theme
+import lmu_work
 from lmu_view import FONT, MapView, fmt_lap, short
 
 BG, CARD, TEXT, MUTED = lmu_theme.BG, lmu_theme.CARD, lmu_theme.TEXT, lmu_theme.MUTED
@@ -186,7 +187,7 @@ class LapsTab:
             try:
                 if tl <= 0:
                     raise ValueError("unknown track length")
-                data = lmu_laps.cached(path, self.app.laps_cache, tl, names, cuts, player)
+                data = lmu_work.call("lmu_laps", "cached", path, self.app.laps_cache, tl, names, cuts, player)
             except Exception as e:
                 data = {"error": f"{type(e).__name__}: {e}", "drivers": {}, "cuts": cuts}
             self.app.q.put(("laps_done", stem, data))

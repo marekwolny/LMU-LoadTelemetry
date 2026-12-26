@@ -47,6 +47,7 @@ import lmu_strategy_ui
 import lmu_theme
 import lmu_update_ui
 import lmu_vr_ui
+import lmu_work
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
 
 BASE = lmu_paths.DATA          # nagrania, analizy i ustawienia
@@ -94,17 +95,18 @@ C_GROUP = tone("#f7f7fa")
 FONT = FONT_UI
 
 
-def meta_for(csv_path: Path) -> dict:
-    mp = csv_path.with_name(csv_path.name[:-7] + ".metadata.json")
-    try:
-        return json.loads(mp.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+_json_seen: dict = {}
 
 
-def read_json(path: Path) -> dict:
+def read_json(path: Path, known=None) -> dict:
+    """Plik JSON ({} gdy go nie ma); niezmieniony od ostatniego razu nie jest czytany ponownie."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        st = known or os.stat(path)
+        stamp, key = (st.st_mtime_ns, st.st_size), str(path)
+        hit = _json_seen.get(key)
+        if hit is None or hit[0] != stamp:
+            hit = _json_seen[key] = stamp, json.loads(path.read_text(encoding="utf-8"))
+        return hit[1]
     except Exception:
         return {}
 
@@ -191,9 +193,16 @@ class LmuApp:
         self.updates = lmu_update_ui.Updates(self, self.header, self.foot)
         self.root.after(100, self._poll_queue)
         # indeks zapisanych setupow (1000+ plikow) budujemy w tle, zeby zakladka Setup byla od razu
-        threading.Thread(target=lmu_setup.library, daemon=True).start()
+        threading.Thread(target=self._setup_library, daemon=True).start()
         self.root.after(1000, self._tick)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    @staticmethod
+    def _setup_library():
+        try:
+            lmu_setup.preload(lmu_work.call("lmu_setup", "library"))
+        except Exception:
+            pass                        # zakladka Setup wczyta pliki sama
 
     def restart_with(self, key, value):
         """Zmiana motywu albo jezyka: zapisuje wybor i otwiera okno od nowa w tym samym miejscu."""
@@ -212,6 +221,7 @@ class LmuApp:
             return
         self.voice.stop()
         self.vr.stop()
+        lmu_work.stop()
         self.root.destroy()
 
     def remember_place(self):
@@ -409,7 +419,8 @@ class LmuApp:
         ent = ttk.Entry(bar, textvariable=self.search_var)
         ent.pack(side="left", fill="x", expand=True)
         self._placeholder(ent, lmu_i18n.tr("Search track or driver…"))
-        self.search_var.trace_add("write", lambda *a: self._fill_library())
+        self._search_job = None
+        self.search_var.trace_add("write", lambda *a: self._search_soon())
         self.sess_filter = tk.StringVar(value="all")
         cb = ttk.Combobox(bar, textvariable=self.sess_filter, width=10, state="readonly",
                           values=["all", "practice", "quali", "race", "warmup", "testday"])
@@ -435,7 +446,7 @@ class LmuApp:
         self.lib.configure(yscrollcommand=sb.set)
         self.lib.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.lib.bind("<<TreeviewSelect>>", lambda e: self._on_lib_select())
+        self.lib.bind("<<TreeviewSelect>>", lambda e: self._on_lib_select(from_click=True))
         self.lib.bind("<Double-1>", lambda e: self._lib_double())
         self.lib.bind("<Return>", lambda e: self._lib_double())
         self.lib.bind("<Button-3>", self._lib_menu)
@@ -1077,7 +1088,7 @@ class LmuApp:
 
             def work(s=s, path=si["path"], pl=si.get("player")):
                 try:
-                    data = lmu_fuel.cached(path, pl, ANALYSIS / "_fuel")
+                    data = lmu_work.call("lmu_fuel", "cached", path, pl, ANALYSIS / "_fuel")
                 except Exception as e:
                     data = {"laps": [], "stints": [], "error": str(e)}
                 self.q.put(("fuel_done", s, data))
@@ -1398,7 +1409,7 @@ class LmuApp:
 
             def work():
                 try:
-                    data = lmu_handling.cached(path, tl, ANALYSIS / "_handling", names)
+                    data = lmu_work.call("lmu_handling", "cached", path, tl, ANALYSIS / "_handling", names)
                 except Exception as e:
                     data = {"error": f"{type(e).__name__}: {e}"}
                 self.q.put(("handling_done", stem, data))
@@ -1893,7 +1904,7 @@ class LmuApp:
             out, players = [], set()
             for path, label, pl, stem, track in jobs:
                 try:
-                    rows = lmu_classes.best_laps(path, ANALYSIS / "_best")
+                    rows = lmu_work.call("lmu_classes", "best_laps", path, ANALYSIS / "_best")
                     # sektory wszystkich kierowcow z pliku wynikow LMU (tez dla starszych nagran)
                     rows = lmu_classes.enrich(rows, lmu_results.for_recording(stem, track))
                     out.append((label, rows))
@@ -2222,13 +2233,15 @@ class LmuApp:
         self.tracks.clear()
         self.hidden_small = 0
         players = []
-        for p in RECORDS.glob("*.csv.gz"):
-            st = p.stat()
-            meta = meta_for(p)
+        with os.scandir(RECORDS) as it:         # Windows podaje rozmiar i date razem z lista plikow
+            files = {e.name: e for e in it}
+        for name, entry in files.items():
+            if not name.endswith(".csv.gz") or name.endswith(".chassis.csv.gz"):
+                continue                        # dane podwozia to nie osobna sesja
+            p, st, about = RECORDS / name, entry.stat(), files.get(name[:-7] + ".metadata.json")
+            meta = read_json(RECORDS / about.name, about.stat()) if about else {}
             if meta.get("player"):
                 players.append((st.st_mtime, meta["player"]))
-            if p.name.endswith(".chassis.csv.gz"):      # dane podwozia, nie osobna sesja
-                continue
             if st.st_size < MIN_RECORD_BYTES:
                 self.hidden_small += 1
                 continue
@@ -2303,7 +2316,14 @@ class LmuApp:
         self.lib.see(iid)
         self._on_lib_select()
 
+    def _search_soon(self):
+        """Lista odswieza sie po krotkiej przerwie w pisaniu, a nie po kazdej literze."""
+        if self._search_job:
+            self.root.after_cancel(self._search_job)
+        self._search_job = self.root.after(120, self._fill_library)
+
     def _fill_library(self):
+        self._search_job = None
         if not hasattr(self, "lib"):
             return
         sel = self.current
@@ -2367,9 +2387,11 @@ class LmuApp:
         return self.sessions.get(iid)
 
     # ================================================================ biblioteka: akcje
-    def _on_lib_select(self):
+    def _on_lib_select(self, from_click=False):
         sel = self.lib.selection()
         iid = sel[0] if sel else None
+        if from_click and iid == self.current:      # to samo zaznaczenie zglasza tez kazde _select()
+            return
         changed = iid != self.current
         self.current = iid
         self._load_view(new_item=changed)
@@ -3241,6 +3263,7 @@ class LmuApp:
         self.save_settings()
         self.voice.stop()
         self.vr.stop()
+        lmu_work.stop()                 # przed instalatorem aktualizacji: zaden proces nie trzyma plikow
         self.root.destroy()
         self.updates.on_exit()
 
