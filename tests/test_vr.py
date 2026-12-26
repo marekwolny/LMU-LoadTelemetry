@@ -147,6 +147,32 @@ class Live(unittest.TestCase):
         self.assertIsNone(lmu_live.Live(self.dir, {}).feed(L.SharedMemoryObjectOut()))
 
 
+class BrakeMarks(unittest.TestCase):
+    def test_lock_and_abs_are_marked_on_the_brake_trace(self):
+        sm = L.SharedMemoryObjectOut()
+        tl = sm.telemetry
+        t = tl.telemInfo[0]
+        sm.scoring.scoringInfo.mNumVehicles = tl.activeVehicles = 1
+        tl.playerHasVehicle = True
+        live, speed, marks = lmu_live.Live(own_shift={}, save=False), 50.0, {}
+        live._load_ref = lambda now: None
+        t.mLocalVel.z = -speed
+        for n in range(100):                            # 100 Hz: czesciej niz probki wykresu
+            t.mElapsedTime = n / 100
+            t.mUnfilteredBrake = 0.0 if n < 20 else 0.8
+            t.mABSActive = n in (10, 41)                # 10: bez hamulca; 41: jedna klatka miedzy probkami
+            for i in range(4):
+                t.mWheel[i].mStaticUndeflectedRadius = 34
+                t.mWheel[i].mRotation = speed / 0.33 * (0.5 if i == 1 and 60 <= n < 80 else 1.0)
+            live.feed(sm, n / 100)
+        for p in live.trail:
+            marks[round(p[0], 2)] = p[-1]
+        on = [et for et, m in marks.items() if m]
+        self.assertEqual(sum(0.4 < et < 0.5 for et in on), 1)
+        self.assertTrue(all(m for et, m in marks.items() if 0.6 <= et < 0.8))
+        self.assertFalse([et for et in on if et < 0.4 or 0.5 <= et < 0.6 or et > 0.85])
+
+
 class Memory(unittest.TestCase):
     def test_light_copy_gives_the_same_numbers(self):
         """player_snapshot copies one car; the panels must not notice."""
