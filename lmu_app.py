@@ -43,6 +43,7 @@ import lmu_nav
 import lmu_paths
 import lmu_replay
 import lmu_setup
+import lmu_strategy_ui
 import lmu_theme
 import lmu_update_ui
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
@@ -564,6 +565,7 @@ class LmuApp:
         self._build_tab_coach()
         self.laps_cache = ANALYSIS / "_laps"
         self.laps_tab = lmu_laps_ui.LapsTab(self)
+        self.strategy = lmu_strategy_ui.StrategyTab(self)
         self.vnb.bind("<<NotebookTabChanged>>", lambda e: self._on_view_tab())
         self.nav = lmu_nav.NavBar(body, self.vnb, self.laps_tab)
         self._show_empty("Pick a session or a track from the list on the left.")
@@ -833,9 +835,10 @@ class LmuApp:
         if self.voice_on.get():
             self.voice.ensure()
         lang = self.voice.lang if self.voice_on.get() else lmu_i18n.LANG
+        self.engineer.pit.update(self.strategy.pit_for(ev.get("track")))
         msg = self.engineer.feed(ev, lang)
         if lang == "pl":
-            msg = lmu_i18n.polish(msg)
+            msg = ". ".join(lmu_i18n.polish(x) for x in msg.split(". "))     # kazde zdanie osobno
         self.log(f"engineer: {msg}")
         if self.voice_on.get() and msg:
             self.voice.say(msg)
@@ -862,13 +865,13 @@ class LmuApp:
         w = self.vr_win = tk.Toplevel(self.root)
         w.title("LMU VR Panel")
         w.configure(background="#000000")
-        w.geometry("560x330")
+        w.geometry("560x380")
         w.attributes("-topmost", bool(self.settings.get("vr_top", False)))
         big, mid, small = ("Consolas", 44, "bold"), (FONT, 20, "bold"), (FONT, 13)
         self.vr_lbl = {}
         for key, font, fg in (("time", big, "#ffffff"), ("delta", mid, "#30d158"),
                               ("fuel", mid, "#ffffff"), ("finish", small, "#ff9f0a"),
-                              ("msg", small, "#aeaeb2")):
+                              ("after", small, "#ffffff"), ("msg", small, "#aeaeb2")):
             lab = tk.Label(w, text="", font=font, fg=fg, bg="#000000", anchor="w", justify="left",
                            wraplength=530)
             lab.pack(fill="x", padx=16, pady=(8 if key == "time" else 0, 0))
@@ -898,8 +901,26 @@ class LmuApp:
             amount = s["ve"] * (100 if s["use_ve"] and s["ve"] < 1.5 else 1) if s["use_ve"] else s["fuel"]
             L["fuel"].configure(text=f"Fuel {amount:.1f}{unit}  ·  for {s['left']:.1f} laps",
                                 fg="#ff453a" if s["left"] < 1.6 else "#ffffff")
-        need = s.get("need")
-        if need is not None and s.get("session") == "race":
+        need, live, after = s.get("need"), s.get("live"), s.get("after")
+        L["after"].configure(text="")
+        if live and live["stops"]:
+            k = s.get("ve_scale", 1.0) if s.get("use_ve") else 1.0
+            unit = "%" if s.get("use_ve") else " L"
+            L["finish"].configure(
+                text=(f"Stops left: {live['stops']}  ·  "
+                      + ("window open" if live["first"] == 0 else f"window in {live['first']} laps")
+                      + ("\nbox this lap  ·  " if live["box"] <= 1 else f"\nbox within {live['box']} laps  ·  ")
+                      + ("Fill it up" if live["full"] else f"Add {live['add'] * k:.1f}{unit}")
+                      + (f"  ·  save {live['save'] * k:.2f}{unit}/lap = one stop less" if live["save"] else "")),
+                fg="#ff453a" if live["box"] <= 1 else "#ff9f0a" if live["box"] <= 3 else "#ffffff")
+            if after:
+                near = []
+                if after["ahead"]:
+                    near.append(f"{after['ahead'][1]:.0f} s behind {short_name(after['ahead'][0])}")
+                if after["behind"]:
+                    near.append(f"{after['behind'][1]:.0f} s ahead of {short_name(after['behind'][0])}")
+                L["after"].configure(text="  ·  ".join([f"Stop now: P{after['place']} in class", *near]))
+        elif need is not None and s.get("session") == "race":
             need *= s.get("ve_scale", 1.0) if s.get("use_ve") else 1.0
             L["finish"].configure(
                 text=(f"To the finish (~{s['remain']} laps): short {need:.1f} — save "
@@ -2113,6 +2134,7 @@ class LmuApp:
                 "replay_speed": self.replay.speed.get(),
                 "sash": self._sash,
                 **self.laps_tab.settings(),
+                **self.strategy.settings(),
                 "seg_mode": self.chart.seg_mode.get(),
                 "cls_mode": self.cls_mode.get(),
                 "voice_on": bool(self.voice_on.get()),
@@ -2254,6 +2276,7 @@ class LmuApp:
         self.cls_data.clear()
         self.fu_data.clear()
         self.laps_tab.reset()
+        self.strategy.reset()
         self._scan()
         self._fill_library()
         if select and self.lib.exists(select):
@@ -2674,6 +2697,8 @@ class LmuApp:
             self._load_coach()
         elif i == 9:
             self.laps_tab.load()
+        elif i >= 10:
+            self.strategy.load()
 
     def _load_brief(self):
         info = self._info()
@@ -3092,6 +3117,8 @@ class LmuApp:
     def _tick(self):
         if self._recording() and self.rec_started:
             self.rec_timer.configure(text=fmt_dur(time.time() - self.rec_started))
+            if int(time.time() - self.rec_started) % 10 == 0:
+                self.strategy.ask_game()
         self.root.after(1000, self._tick)
 
     def stop_recording(self):
@@ -3169,6 +3196,10 @@ class LmuApp:
                     self._motec_done(*item[1:])
                 elif kind == "laps_done":
                     self.laps_tab.done(*item[1:])
+                elif kind == "strategy_done":
+                    self.strategy.done(*item[1:])
+                elif kind == "game_done":
+                    self.strategy.game_done(item[1])
                 elif kind == "import_done":
                     self._import_done(item[1])
                 elif kind == "fuel_done":

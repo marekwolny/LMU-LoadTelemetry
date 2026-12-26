@@ -150,7 +150,7 @@ def steering(d):
     return 0.4 * max(math.exp(-((d - apex + 70) / 35) ** 2) for apex, _ in CORNERS)
 
 
-def write_sidecars(base, samples_by_lap):
+def write_sidecars(base, samples_by_lap, age=lambda lap: lap):
     """Podwozie gracza (zuzycie opon) i pogoda - syntetyczne, tylko --stint."""
     rate = {"fl": 0.012, "fr": 0.009, "rl": 0.010, "rr": 0.008}      # bieznika na okrazenie
     with gzip.open(base + ".chassis.csv.gz", "wt", encoding="utf-8", newline="") as fh:
@@ -162,7 +162,7 @@ def write_sidecars(base, samples_by_lap):
                 row.update(wall=1793440000.0 + et, session_et=et, car_et=et, lap=lap + 1, lap_dist=d,
                            speed=v, throttle=thr, brake=brk, steering=steering(d), az=9.81 * (brk - 0.4 * thr))
                 for i, wh in enumerate(WHEELS):
-                    row[f"{wh}_wear"] = 1.0 - (lap + d / TRACK_LEN) * rate[wh]
+                    row[f"{wh}_wear"] = 1.0 - (age(lap) + d / TRACK_LEN) * rate[wh]
                     row[f"{wh}_load"] = 3500.0
                     row[f"{wh}_press"] = 170.0 + i
                     for k in ("t_in", "t_mid", "t_out", "carcass"):
@@ -180,14 +180,99 @@ def write_sidecars(base, samples_by_lap):
             et += 5.0
 
 
+# wyscig z tankowaniem (--race): okrazenia, na ktorych konczy sie stint, i nowe opony na ktorym postoju
+RACE_STOPS = {"Demo_Aliens": (9, 18), "Demo_Fast": (8, 16, 24), "Demo_Mid": (10, 20)}
+RACE_TYRES = {10: False, 20: True}          # Demo_Mid
+RACE_TANK, RACE_RATE, RACE_TYRE_TIME, PIT_SPEED = 40.0, 2.5, 12.0, 60 / 3.6
+COAST = {2: 60.0, 4: 45.0}                  # zakret -> metry bez gazu na okrazeniach oszczednych
+
+
+def race_lap(prof, name, lap, t0, fuel, pit_in, pit_out, tyres, hz):
+    """Jedno okrazenie wyscigu: [(et, d, v, gaz, hamulec, paliwo, w alei)], koniec, paliwo."""
+    base, total = resample_time(prof, hz, 0.0)
+    k = stint_pace(name, lap % 10)
+    lean = name == "Demo_Mid" and lap % 3 == 0
+    burn = FUEL_PER_LAP[name] / max(sum(s[3] for s in base), 1e-9)
+    ends = {n: max((s[1] for s in base if s[3] > 0.3 and s[1] < CORNERS[n][0]), default=0.0) for n in COAST}
+    out, t, prev = [], t0, 0.0
+    for tt, d, v, thr, brk in base:
+        dt, prev = (tt - prev) * k, tt
+        pit = (pit_in and d > TRACK_LEN - 250) or (pit_out and d < 200)
+        if pit and v > PIT_SPEED:
+            dt, v, thr, brk = dt * v / PIT_SPEED, PIT_SPEED, 0.1, 0.0
+        if lean:
+            for n, metres in COAST.items():
+                if 0 <= ends[n] - d < metres:
+                    thr, brk, dt = 0.0, 0.0, dt * 1.05
+        t += dt
+        fuel -= burn * thr
+        out.append((t, d, v / k, thr, brk, fuel, pit))
+        if pit_in and d > TRACK_LEN - 100 and fuel < RACE_TANK - 1:
+            stand = (RACE_TANK - fuel) / RACE_RATE
+            for i in range(int((stand + (RACE_TYRE_TIME if tyres else 0.0)) * 10)):
+                fuel = min(RACE_TANK, fuel + RACE_RATE / 10) if i / 10 < stand else fuel
+                out.append((t + i / 10, d, 0.0, 0.0, 1.0, fuel, True))
+            t = out[-1][0]
+    return out, t, fuel
+
+
+def race(args) -> int:
+    """Syntetyczny wyscig z postojami: tankowanie, zmiana opon, okrazenia oszczedne (tylko do testow)."""
+    os.makedirs(args.out, exist_ok=True)
+    base = os.path.join(args.out, f"{datetime.now():%Y%m%d_%H%M%S}_DemoRaceway_race")
+    meta = {"started_at": datetime.now().isoformat(timespec="seconds"), "track": "Demo Raceway (SYNTHETIC)",
+            "track_length_m": TRACK_LEN, "session_id": 10, "session": "race", "game_phase": 5, "game_mode": 2,
+            "player": "Demo_Mid", "server": "DEMO (synthetic data)", "synthetic": True, "fuel_capacity": RACE_TANK,
+            "vehicles": [{"id": i + 1, "driver": n, "vehicle": "Demo Car", "class": "GT3",
+                          "is_player": n == "Demo_Mid", "control": 2} for i, (n, *_) in enumerate(DRIVERS)]}
+    with open(base + ".metadata.json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+    mine, rows = [], 0
+    with gzip.open(base + ".csv.gz", "wt", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(FIELDS)
+        for i, (name, vmax, shift, gas) in enumerate(DRIVERS):
+            prof, t, fuel, best, last = sim_driver(name, vmax, shift, gas, args.hz), 30.0, RACE_TANK, 0.0, 0.0
+            stops = RACE_STOPS[name]
+            for lap in range(1, args.laps + 1):
+                samples, end, fuel = race_lap(prof, name, lap, t, fuel, lap in stops, lap - 1 in stops,
+                                              RACE_TYRES.get(lap, True), args.hz)
+                for et, d, v, thr, brk, left, pit in samples:
+                    x, z = track_point(d)
+                    row = {"wall": 1793440000.0 + et, "session_et": et, "car_et": et, "track": meta["track"],
+                           "session_id": 10, "phase": 5, "mode": 2, "slot": i, "car_id": i + 1, "driver": name,
+                           "vehicle": "Demo Car", "car_class": "GT3", "place": i + 1, "control": 2,
+                           "is_player": name == "Demo_Mid", "lap": lap, "lap_start_et": t, "lap_dist": d,
+                           "path_lateral": 0.0, "track_edge": 4.0, "best_lap": best, "last_lap": last,
+                           "throttle": thr, "brake": brk, "steering": 0.0, "gear": max(1, min(6, 1 + int(v * 3.6 / 45))),
+                           "rpm": 4000 + v * 60, "speed": v, "vel_z": -v, "x": x, "y": 0.0, "z": z, "fuel": left,
+                           "in_pits": int(pit), "sector": int(d / TRACK_LEN * 3), "delta_best": 0.0,
+                           "virtual_energy": 0.0, "soc": 0.0, "tc": 0, "abs": 0, "tc_active": 0, "abs_active": 0,
+                           "lap_invalid": 0}
+                    w.writerow([f"{x:.4f}" if isinstance(x, float) else x for x in (row.get(k, "") for k in FIELDS)])
+                    rows += 1
+                if name == meta["player"]:
+                    mine.append((lap - 1, [s[:5] for s in samples]))
+                last, t = end - t, end
+                best = min(best or last, last)
+    changed = [n for n, new in RACE_TYRES.items() if new]
+    write_sidecars(base, mine, lambda lap: lap - max([n for n in changed if n <= lap], default=0))
+    print(f"demo: {base}.csv.gz ({rows} rows)")
+    print("NOTE: synthetic data, not from LMU.")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="records_demo")
     ap.add_argument("--laps", type=int, default=3)
     ap.add_argument("--hz", type=float, default=30.0)
+    ap.add_argument("--race", action="store_true", help="race with refuelling and tyre changes (use --laps 28)")
     ap.add_argument("--stint", action="store_true",
                     help="laps that differ, tyre wear and weather (for the Laps screens)")
     args = ap.parse_args(argv)
+    if args.race:
+        return race(args)
     os.makedirs(args.out, exist_ok=True)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")

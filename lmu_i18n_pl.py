@@ -584,6 +584,7 @@ PL = {
     "gap only": "tylko strata",
     "times only": "tylko czasy",
     "class": "klasa",
+    "Class": "Klasa",
     "class → car model": "klasa → model auta",
     "class → team": "klasa → zespół",
     "Group": "Grupuj",
@@ -789,6 +790,147 @@ PL = {
     "track analysis: {}": "analiza toru: {}",
     "Track analysis ready": "Analiza toru gotowa",
     "Track analysis failed": "Analiza toru nie powiodła się",
+
+    # --- strategia wyscigu (lmu_strategy_ui.py)
+    "Race": "Wyścig",
+    "Race plan": "Plan wyścigu",
+    "Pit stops": "Postoje",
+    "Fuel saving": "Oszczędzanie paliwa",
+    "Race length in": "Długość wyścigu",
+    "Minutes": "Minuty",
+    "Lap time [s]": "Czas okr. [s]",
+    "Fuel per lap [L]": "Paliwo na okr. [L]",
+    "Energy per lap [%]": "Energia na okr. [%]",
+    "Tank [L]": "Bak [L]",
+    "Lost in the pit lane [s]": "Strata na alei [s]",
+    "Refuelling [L/s]": "Tankowanie [L/s]",
+    "Tyre change [s]": "Zmiana opon [s]",
+    "Tyre wear costs [s/lap]": "Koszt zużycia [s/okr.]",
+    "Tyres last [laps]": "Opony na [okr.]",
+    "Drivers": "Kierowcy",
+    "Stints in a row": "Stinty z rzędu",
+    "read pit time and weather from the game": "czytaj czas postoju i pogodę z gry",
+    "Unofficial source, read only. Works while recording.": "Źródło nieoficjalne, tylko odczyt. Działa podczas nagrywania.",
+    "Grey = measured in your recordings, orange = a guess to check. Type your own number to replace it, clear the field to "
+    "go back. Drivers can have their own lap time and fuel: Anna, Jan 1:46.5 5.1":
+        "Szare = zmierzone w Twoich nagraniach, pomarańczowe = założenie do sprawdzenia. Wpisz własną liczbę, żeby ją "
+        "zastąpić, a wyczyść pole, żeby wrócić. Kierowca może mieć własny czas i zużycie: Anna, Jan 1:46.5 5.1",
+    "Strategy": "Strategia",
+    "Stops": "Postoje",
+    "Slower by": "Wolniej o",
+    "Tyres": "Opony",
+    "Race time": "Czas wyścigu",
+    "Time in pits": "Czas w boksach",
+    "Pit on lap": "Zjazd po okr.",
+    "Window": "Okno",
+    "Stop time": "Postój",
+    "Race clock": "Zegar wyścigu",
+    "tyres every stop": "opony co postój",
+    "tyres every 2nd stop": "opony co 2. postój",
+    "tyres every 3rd stop": "opony co 3. postój",
+    "tyres only when worn": "opony, gdy się zużyją",
+    "save fuel, one stop less": "oszczędzanie, postój mniej",
+    "fastest": "najszybsza",
+    "depends": "zależy",
+    "change": "zmiana",
+    "keep": "zostają",
+    "finish": "meta",
+    "start": "start",
+    "drove through": "przejazd",
+    "Plan for {#} laps. Every stop but the last fills the tank. Tyres are changed after refuelling.":
+        "Plan na {1} {1|okrążenie|okrążenia|okrążeń}. Na każdym postoju poza ostatnim tankujesz do pełna. Opony "
+        "zmienia się po tankowaniu.",
+    "The race does not fit these numbers: one tank must last at least one lap plus the margin.":
+        "Wyścig nie mieści się w tych liczbach: bak musi wystarczyć co najmniej na okrążenie i zapas.",
+    "Not enough data for a plan. Fill in the lap time, fuel per lap and tank above.":
+        "Za mało danych do planu. Wpisz wyżej czas okrążenia, paliwo na okrążenie i bak.",
+    "Use {#} L per lap instead of {#} and you skip one stop.":
+        "Zużywaj {} L na okrążenie zamiast {}, a odpadnie jeden postój.",
+    "It pays off while you lose less than {#} s per lap.": "Opłaca się, dopóki tracisz mniej niż {} s na okrążeniu.",
+    "Your own laps suggest a loss of about {#} s per lap.": "Z Twoich okrążeń wychodzi strata około {} s na okrążeniu.",
+    "How much you lose is not measured yet: see Fuel saving.":
+        "Ile naprawdę tracisz, nie jest jeszcze zmierzone: zobacz Oszczędzanie paliwa.",
+    "Skipping one stop would take more than 15% fuel saving, so it is not worth planning.":
+        "Jeden postój mniej wymagałby ponad 15% oszczędności paliwa, więc nie warto go planować.",
+    "Start with {#} L": "Start z {} L",
+    "Start with {#} L and {#}% energy": "Start z {} L i {}% energii",
+    "Stationary": "Stoi",
+    "Fuel added [L]": "Dolane [L]",
+    "Energy added [%]": "Energia [%]",
+    "Lost in the pit lane": "Strata na alei",
+    "Lost in total": "Strata razem",
+    "Average stint [laps]": "Średni stint [okr.]",
+    "Pitted on laps": "Zjazdy na okr.",
+    "In the pit lane": "W alei",
+    "Laps since stop": "Okr. od postoju",
+    "Your pit stops on this track with this car. Lost in the pit lane = extra time compared with normal laps, without "
+    "the time you stood still. The race plan uses the middle values.":
+        "Twoje postoje na tym torze tym autem. Strata na alei = dodatkowy czas wobec zwykłych okrążeń, bez czasu stania. "
+        "Plan wyścigu bierze wartości środkowe.",
+    "No pit stops of yours on this track yet. The plan uses guesses for the pit lane, refuelling and tyres: record one "
+    "race with a stop and they are measured.":
+        "Nie masz jeszcze postojów na tym torze. Plan zakłada czasy alei, tankowania i opon: nagraj jeden wyścig z "
+        "postojem, a zostaną zmierzone.",
+    "All cars in {}": "Wszystkie auta: {}",
+    "Several names in one row = drivers sharing that car.": "Kilka nazwisk w wierszu = kierowcy jednego auta.",
+    "Saved [L]": "Oszczędność [L]",
+    "Lost [s]": "Strata [s]",
+    "Cost of 1 L [s]": "Koszt 1 L [s]",
+    "Longer coasting [m]": "Dłużej bez gazu [m]",
+    "no difference": "bez różnicy",
+    "Needs at least 6 clean laps with fuel data in one session. Drive a few laps lifting early before some corners and a "
+    "few at full pace.":
+        "Potrzeba co najmniej 6 czystych okrążeń z danymi o paliwie w jednej sesji. Przejedź kilka z wcześniejszym "
+        "odpuszczaniem gazu przed zakrętami i kilka pełnym tempem.",
+    "{#} clean laps from {}": "{1} {1|czyste okrążenie|czyste okrążenia|czystych okrążeń}: {2}",
+    "All your laps used almost the same fuel, so the cost of saving cannot be measured.":
+        "Wszystkie okrążenia zużyły prawie tyle samo paliwa, więc nie da się zmierzyć kosztu oszczędzania.",
+    "Drive a few laps lifting early before some corners and a few at full pace.":
+        "Przejedź kilka z wcześniejszym odpuszczaniem gazu przed zakrętami i kilka pełnym tempem.",
+    "Your thriftiest laps used {#} L less than the thirstiest ones and were {#} s slower.":
+        "Najoszczędniejsze okrążenia zużyły o {} L mniej niż najbardziej paliwożerne i były o {} s wolniejsze.",
+    "Your thriftiest laps used {#} L less than the thirstiest ones and were {#} s faster.":
+        "Najoszczędniejsze okrążenia zużyły o {} L mniej niż najbardziej paliwożerne i były o {} s szybsze.",
+    "Cheapest way to save {#} L per lap: lift earlier in {} (about {#} s).":
+        "Najtaniej zaoszczędzisz {} L na okrążeniu, odpuszczając gaz wcześniej w: {} (około {} s).",
+    "Traffic and tyre wear also change lap times, so treat small numbers with care.":
+        "Ruch na torze i zużycie opon też zmieniają czasy, więc małe liczby traktuj ostrożnie.",
+    "Next stop {#} s: fuel {#} s, tyres {#} s": "Następny postój {} s: paliwo {} s, opony {} s",
+    "Next stop {#} s: fuel {#} s, tyres {#} s, {}": "Następny postój {} s: paliwo {} s, opony {} s, {}",
+    "repairs {#} s": "naprawy {} s",
+    "driver change {#} s": "zmiana kierowcy {} s",
+    "repairs {#} s, driver change {#} s": "naprawy {} s, zmiana kierowcy {} s",
+    "Rain: {#}% of the race {#}%, {#}% of the race {#}%, {#}% of the race {#}%, {#}% of the race {#}%, "
+    "{#}% of the race {#}%":
+        "Deszcz: {}% wyścigu {}%, {}% wyścigu {}%, {}% wyścigu {}%, {}% wyścigu {}%, {}% wyścigu {}%",
+    "New tyres left: {#}": "Nowe opony: {}",
+    "New tyres left: {#} of {#}": "Nowe opony: {} z {}",
+    "The game does not answer. It must be running.": "Gra nie odpowiada. Musi być uruchomiona.",
+    "Reading laps from {#} recording(s)…": "Czytam okrążenia z {1} {1|nagrania|nagrań|nagrań}…",
+
+    # --- inzynier: postoje
+    "box this lap": "zjedź na tym okrążeniu",
+    "box within {#} laps": "zjedź w ciągu {1} {1|okrążenia|okrążeń|okrążeń}",
+    "fill it up": "tankuj do pełna",
+    "add {#} litres": "dolej {} litra",
+    "add {#} percent": "dolej {} procent",
+    "{#} stop(s) to go": "{1|został|zostały|zostało} {1} {1|postój|postoje|postojów}",
+    "pit window open": "okno zjazdu otwarte",
+    "pit window in {#} laps": "okno zjazdu za {1} {1|okrążenie|okrążenia|okrążeń}",
+    "save {#} litres per lap to skip one stop": "oszczędzaj {} litra na okrążenie, a odpadnie jeden postój",
+    "save {#} percent per lap to skip one stop": "oszczędzaj {} procent na okrążenie, a odpadnie jeden postój",
+    "after the stop position {#}": "po postoju miejsce {}",
+    "Stops left: {#}": "Postoje do mety: {}",
+    "window open": "okno otwarte",
+    "window in {#} laps": "okno za {} okr.",
+    "Fill it up": "Tankuj do pełna",
+    "Add {#} L": "Dolej {} L",
+    "Add {#}%": "Dolej {}%",
+    "save {#} L/lap = one stop less": "oszczędzaj {} L/okr. = postój mniej",
+    "save {#}%/lap = one stop less": "oszczędzaj {}%/okr. = postój mniej",
+    "Stop now: P{#} in class": "Zjazd teraz: P{} w klasie",
+    "{#} s behind {}": "{} s za {}",
+    "{#} s ahead of {}": "{} s przed {}",
 
     # --- aktualizacje i folder danych (lmu_update_ui.py)
     "Updates": "Aktualizacje",
