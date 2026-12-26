@@ -186,13 +186,16 @@ class VrWindow:
         self.size = tk.StringVar(w, value=str(cfg["size"]))
         self.top = tk.BooleanVar(w, value=bool(cfg["top"]))
         self.mph = tk.BooleanVar(w, value=not cfg["kmh"])
+        self.center = tk.BooleanVar(w, value=bool(cfg["center"]))
         self.auto = tk.BooleanVar(w, value=bool(cfg.get("auto")))
         ttk.Label(opts, text="Size [%]:", style="WMuted.TLabel").pack(side="left")
         cb = ttk.Combobox(opts, textvariable=self.size, width=5, state="readonly",
                           values=["75", "100", "125", "150", "200"])
         cb.pack(side="left", padx=(4, 12))
         cb.bind("<<ComboboxSelected>>", lambda e: self._save())
-        for text, var in (("always on top", self.top), ("mph", self.mph), ("open together with the app", self.auto)):
+        for text, var in (("always on top", self.top), ("mph", self.mph),
+                          ("shift lights from the edges to the centre", self.center),
+                          ("open together with the app", self.auto)):
             ttk.Checkbutton(opts, text=text, variable=var, style="Card.TCheckbutton",
                             command=self._save).pack(side="left", padx=(0, 12))
         lmu_theme.flow(opts)
@@ -288,7 +291,8 @@ class VrWindow:
 
     def _save(self):
         self._write({"on": [k for k, v in self.on.items() if v.get()], "size": int(self.size.get()),
-                     "top": self.top.get(), "kmh": not self.mph.get(), "auto": self.auto.get()})
+                     "top": self.top.get(), "kmh": not self.mph.get(), "auto": self.auto.get(),
+                     "center": self.center.get()})
 
     def _watch(self):
         """Nowe okrazenie zapisane przez panele albo panel zamkniety krzyzykiem."""
@@ -306,6 +310,7 @@ class VrWindow:
         own = lmu_shift.load_own()
         self.shift.configure(text=(
             "The shift lights fill up one by one. Right after the last red one they all turn blue: shift now. "
+            "From the edges to the centre: the three middle ones turn blue. "
             "GT3: rpm measured by Blamant. Other cars: measured from recordings, and “~” marks a guess (just before "
             "the limiter)."))
         if own:

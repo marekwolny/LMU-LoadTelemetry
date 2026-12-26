@@ -28,7 +28,7 @@ import lmu_shm as L
 CONFIG = lmu_paths.DATA / "vr_panels.json"
 PLACES = lmu_paths.DATA / "vr_windows.json"
 TITLES = {"dash": "LMU VR Dash", "delta": "LMU VR Delta", "tyres": "LMU VR Tyres", "car": "LMU VR Car"}
-DEFAULTS = {"on": ["dash", "delta", "tyres", "car"], "size": 100, "top": False, "kmh": True}
+DEFAULTS = {"on": ["dash", "delta", "tyres", "car"], "size": 100, "top": False, "kmh": True, "center": False}
 SIZES = {"dash": (900, 318), "delta": (440, 128), "tyres": (440, 386), "car": (440, 490)}
 FAST, SLOW = 25, 200        # ms miedzy klatkami: szybkie panele / opony i auto
 IDLE = 250                  # ms, gdy gra nie daje nowych klatek (menu, pauza)
@@ -36,6 +36,7 @@ IDLE = 250                  # ms, gdy gra nie daje nowych klatek (menu, pauza)
 BG, BOX, INK, DIM, LINE = "#0b0b0d", "#1b1b1f", "#ffffff", "#b8b8c0", "#3a3a40"
 GREEN, RED, YELLOW, CYAN, PINK, ORANGE, BLUE = ("#5fe000", "#ff3b30", "#ffd60a", "#00e5ff", "#ff4dff", "#ff9f0a",
                                                 "#4da3ff")
+OFF = "#222226"             # zgaszona dioda
 NUMBERS = "Consolas"
 LABELS = "Segoe UI"
 
@@ -57,6 +58,19 @@ def clock(t):
 
 def signed(v, nd=3):
     return "–" if v is None else f"{max(-99.0, min(99.0, v)):+.{nd}f}"
+
+
+def light_colors(leds, now, center=False):
+    """Kolory diod. Zmiana biegu to niebieskie, bez migania, w obu wygladach w tej samej chwili:
+
+    od lewej do prawej (10 diod): wszystkie; od brzegow do srodka (11 diod): trzy srodkowe, zgaszone az do zmiany.
+    """
+    if center:                          # ostatnia, czerwona para zapala sie w kroku 10, jak ostatnia czerwona w rzedzie
+        side = [c if now or leds >= step else OFF for c, step in ((GREEN, 1), (GREEN, 4), (YELLOW, 7), (RED, 10))]
+        return side + [CYAN if now else OFF] * 3 + side[::-1]
+    if now:
+        return [CYAN] * 10
+    return [(GREEN if i < 4 else YELLOW if i < 7 else RED) if i < leds else OFF for i in range(10)]
 
 
 def gear_name(g):
@@ -135,8 +149,10 @@ class Dash(Panel):
     """Diody zmiany biegu, bieg, predkosc, pedaly i wykres z okrazeniem odniesienia."""
 
     def build(self):
-        gap, w = 8, (900 - 20 - 9 * 8) / 10
-        self.leds = [self.rect(10 + i * (w + gap), 10, 10 + i * (w + gap) + w, 38, "#222226") for i in range(10)]
+        self.center = bool(self.app.cfg["center"])
+        n = len(light_colors(0, False, self.center))
+        gap, w = 8, (900 - 20 - (n - 1) * 8) / n
+        self.leds = [self.rect(10 + i * (w + gap), 10, 10 + i * (w + gap) + w, 38, OFF) for i in range(n)]
         self.rect(10, 48, 170, 208)
         self.gear = self.text(90, 118, 128, "N")
         self.shift = self.text(90, 193, 23, "", DIM)
@@ -198,13 +214,11 @@ class Dash(Panel):
         self.set(item, fill=col or base)
 
     def draw(self, o):
-        for i, item in enumerate(self.leds):
-            if o["limiter"]:
-                c = GREEN if int(o["et"] * 4) % 2 == 0 else "#222226"
-            elif o["shift_now"]:
-                c = CYAN            # wszystkie naraz i bez migania: to jest moment zmiany
-            else:
-                c = (GREEN if i < 4 else YELLOW if i < 7 else RED) if i < o["leds"] else "#222226"
+        if o["limiter"]:
+            colors = [GREEN if int(o["et"] * 4) % 2 == 0 else OFF] * len(self.leds)
+        else:
+            colors = light_colors(o["leds"], o["shift_now"], self.center)
+        for item, c in zip(self.leds, colors):
             self.set(item, fill=c)
         self.set(self.limit, text="LIMIT" if o["limiter"] else "")
         self.set(self.gear, text=gear_name(o["gear"]), fill=CYAN if o["shift_now"] else INK)

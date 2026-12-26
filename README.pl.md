@@ -154,9 +154,10 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     „Pokaż panele w OpenKneeboard” dodaje je do gogli i wyłącza tam okna TinyPedala („Cofnij” przywraca
     poprzednie ustawienia); okien nie minimalizuj. „Pokaż na przykładowych danych” pomaga je ustawić.
     **Diody** zapalają się po kolei, a zaraz po ostatniej czerwonej wszystkie robią się niebieskie: wtedy zmień
-    bieg (na najwyższym biegu się nie świecą). Używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne auta są policzone
-    z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z moich nagrań” liczy
-    auta, którymi jeździsz.
+    bieg (na najwyższym biegu się nie świecą). Drugi wygląd: „diody schodzące do środka”, w którym niebieskie
+    robią się trzy środkowe. Używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne
+    auta są policzone z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z
+    moich nagrań” liczy auta, którymi jeździsz.
     **Najszybsze okrążenia**: historia dla toru i klasy oraz okrążenie do delty. Wczytasz swoje okrążenie,
     okrążenie dowolnego kierowcy z nagrania, plik `.tplap` albo okrążenia z TinyPedal; Twoje szybsze samo
     zastąpi wczytane,

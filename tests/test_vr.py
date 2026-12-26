@@ -237,6 +237,21 @@ class Shift(unittest.TestCase):
             self.assertAlmostEqual(got["gears"][g], best, delta=80)
 
 
+class LightColors(unittest.TestCase):
+    def test_both_looks_end_with_red_and_then_blue(self):
+        try:
+            import vr_panel as V
+        except ImportError:
+            self.skipTest("no tkinter")
+        self.assertEqual(V.light_colors(10, True), [V.CYAN] * 10)
+        self.assertEqual((V.light_colors(9, False)[-1], V.light_colors(10, False)[-1]), (V.OFF, V.RED))
+        side, dark = [V.GREEN, V.GREEN, V.YELLOW, V.RED], [V.OFF] * 3
+        self.assertEqual(V.light_colors(10, True, True), side + [V.CYAN] * 3 + side[::-1])
+        self.assertEqual(V.light_colors(10, False, True), side + dark + side[::-1])
+        self.assertNotIn(V.RED, V.light_colors(9, False, True))             # czerwona para w tym samym kroku co w rzedzie
+        self.assertEqual(V.light_colors(0, False, True), [V.OFF] * 11)
+
+
 class Panels(unittest.TestCase):
     def test_sample_panels_open_and_close_with_the_app(self):
         try:
