@@ -789,6 +789,36 @@ PL = {
     "track analysis: {}": "analiza toru: {}",
     "Track analysis ready": "Analiza toru gotowa",
     "Track analysis failed": "Analiza toru nie powiodła się",
+
+    # --- aktualizacje i folder danych (lmu_update_ui.py)
+    "Updates": "Aktualizacje",
+    "Recordings": "Nagrania",
+    "Restart and update to {}": "Uruchom ponownie i zaktualizuj do {}",
+    "Check for updates": "Sprawdź aktualizacje",
+    "Checking for updates": "Sprawdzam aktualizacje",
+    "Update automatically": "Aktualizuj automatycznie",
+    "What's new": "Co nowego",
+    "Change data folder": "Zmień folder danych",
+    "Stop the recording first": "Najpierw zatrzymaj nagrywanie",
+    "Wait for the current task to finish": "Poczekaj na koniec trwającego zadania",
+    "Version {} is ready to install": "Wersja {} jest gotowa do instalacji",
+    "version {} is ready to install": "wersja {} jest gotowa do instalacji",
+    "downloading version {}": "pobieram wersję {}",
+    "update download stopped: recording has priority": "pobieranie przerwane: nagrywanie ma pierwszeństwo",
+    "update check failed: {}": "nie udało się sprawdzić aktualizacji: {}",
+    "ERROR: the update was not installed, the previous version still works (details: {})":
+        "BŁĄD: aktualizacja się nie zainstalowała, poprzednia wersja działa dalej (szczegóły: {})",
+    "Could not check for updates": "Nie udało się sprawdzić aktualizacji",
+    "Could not check for updates.\n\n{}": "Nie udało się sprawdzić aktualizacji.\n\n{}",
+    "Could not start the installer.\n\n{}": "Nie udało się uruchomić instalatora.\n\n{}",
+    "You have the latest version ({}).": "Masz najnowszą wersję ({}).",
+    "Do you already have recordings from an earlier version of this program?\n\nYes: point to its folder and the app "
+    "will keep using it.\nNo: the app starts with an empty library.":
+        "Masz już nagrania z wcześniejszej wersji tego programu?\n\nTak: wskaż jej folder, a aplikacja będzie dalej "
+        "z niego korzystać.\nNie: aplikacja zacznie z pustą biblioteką.",
+    "There are no recordings in this folder:\n{}\n\nUse it anyway?":
+        "W tym folderze nie ma nagrań:\n{}\n\nUżyć go mimo to?",
+    "Could not change the folder.\n\n{}": "Nie udało się zmienić folderu.\n\n{}",
 }
 
 # "race 24.12 18:30" - sesja z data, wszedzie zapisana tak samo

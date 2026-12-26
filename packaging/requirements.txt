@@ -1,0 +1,3 @@
+# do zbudowania aplikacji Windows; sama aplikacja ze zrodel nadal nie wymaga zadnych paczek
+pyinstaller==6.22.3
+duckdb==2.0.1

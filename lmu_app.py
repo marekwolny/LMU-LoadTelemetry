@@ -40,12 +40,14 @@ import lmu_i18n
 import lmu_laps
 import lmu_laps_ui
 import lmu_nav
+import lmu_paths
 import lmu_replay
 import lmu_setup
 import lmu_theme
+import lmu_update_ui
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
 
-BASE = Path(__file__).resolve().parent
+BASE = lmu_paths.DATA          # nagrania, analizy i ustawienia
 RECORDS = BASE / "records"
 ANALYSIS = BASE / "analysis"
 TINYPEDAL = BASE / "tinypedal_laps"
@@ -183,6 +185,7 @@ class LmuApp:
         self._bind_keys()
         self.refresh_library(select=self.settings.get("selected"))
         self._reopen(self.settings.get("reopen"))
+        self.updates = lmu_update_ui.Updates(self, self.header, self.foot)
         self.root.after(100, self._poll_queue)
         # indeks zapisanych setupow (1000+ plikow) budujemy w tle, zeby zakladka Setup byla od razu
         threading.Thread(target=lmu_setup.library, daemon=True).start()
@@ -197,17 +200,21 @@ class LmuApp:
                 "Wait for the current task to finish: this change restarts the window."))
             return
         self.settings[key] = value
-        self.settings["reopen"] = {"page": self.vnb.index("current"), "state": self.root.state(),
-                                   "geometry": self.root.geometry()}
-        if not self.save_settings():
+        if not self.remember_place():
             return
         try:
-            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]], cwd=str(BASE))
+            subprocess.Popen([sys.executable, str(lmu_paths.CODE / "lmu_app.py"), *sys.argv[1:]], cwd=str(BASE))
         except OSError as e:
             self.log(f"ERROR: {e}")
             return
         self.voice.stop()
         self.root.destroy()
+
+    def remember_place(self):
+        """Po ponownym uruchomieniu okno otworzy sie w tym samym miejscu."""
+        self.settings["reopen"] = {"page": self.vnb.index("current"), "state": self.root.state(),
+                                   "geometry": self.root.geometry()}
+        return self.save_settings()
 
     def _reopen(self, was):
         """Miejsce okna i zakladka sprzed zmiany motywu lub jezyka."""
@@ -259,7 +266,7 @@ class LmuApp:
         self.header_line.pack(fill="x")
 
         # --- stopka (status + log)
-        foot = ttk.Frame(self.root, padding=(14, 3, 14, 5))
+        foot = self.foot = ttk.Frame(self.root, padding=(14, 3, 14, 5))
         foot.pack(side="bottom", fill="x")
         self.status = ttk.Label(foot, text="Ready.", style="Muted.TLabel")
         self.status.pack(side="left")
@@ -2102,7 +2109,7 @@ class LmuApp:
                 "auto_analyze": bool(self.auto_analyze_var.get()),
                 "map_delta": bool(self.map_delta_var.get()),
                 "hz": self.hz_var.get(),
-                **{k: self.settings[k] for k in ("theme", "lang", "reopen") if k in self.settings},
+                **{k: self.settings[k] for k in ("theme", "lang", "reopen", "auto_update") if k in self.settings},
                 "replay_speed": self.replay.speed.get(),
                 "sash": self._sash,
                 **self.laps_tab.settings(),
@@ -3174,6 +3181,8 @@ class LmuApp:
                     self._probe_done(*item[1:])
                 elif kind == "rec_done":
                     self._rec_done(item[1])
+                elif kind == "update":
+                    self.updates.done(*item[1:])
         except queue.Empty:
             pass
         except Exception:
@@ -3194,6 +3203,7 @@ class LmuApp:
         self.save_settings()
         self.voice.stop()
         self.root.destroy()
+        self.updates.on_exit()
 
 
 def main():
@@ -3203,6 +3213,8 @@ def main():
     except Exception:
         pass
     root = tk.Tk()
+    if lmu_paths.FROZEN:
+        root.iconbitmap(default=str(lmu_paths.CODE / "app.ico"))
     LmuApp(root)
     if "--smoke-test" in sys.argv:
         root.after(1500, root.destroy)

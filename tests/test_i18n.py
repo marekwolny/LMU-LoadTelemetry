@@ -13,7 +13,7 @@ import lmu_i18n as I
 from lmu_i18n_pl import PL
 
 ROOT = Path(__file__).resolve().parent.parent
-UI = ("lmu_app.py", "lmu_view.py", "lmu_laps_ui.py", "lmu_replay.py", "lmu_nav.py")
+UI = ("lmu_app.py", "lmu_view.py", "lmu_laps_ui.py", "lmu_replay.py", "lmu_nav.py", "lmu_update_ui.py")
 SAME = {"LMU Telemetry", "TinyPedal", "MoTeC", "Setup", "Folder", "Ranking", "English", "Polski", "All", "HB", "vs",
         "Markdown", "JSON", "Stop", "■  Stop"}
 # tu liczba 7 wstawiona zamiast pola nie pasuje do wzoru, a prawdziwy tekst tak (sprawdzany nizej)

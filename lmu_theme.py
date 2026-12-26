@@ -13,15 +13,16 @@ import math
 import struct
 import tkinter as tk
 import zlib
-from pathlib import Path
 from tkinter import ttk
+
+import lmu_paths
 
 
 
 def saved(key, default, allowed):
     """Ustawienie potrzebne, zanim powstanie okno (motyw, jezyk)."""
     try:
-        v = json.loads(Path(__file__).with_name("lmu_app_settings.json").read_text(encoding="utf-8")).get(key)
+        v = json.loads((lmu_paths.DATA / "lmu_app_settings.json").read_text(encoding="utf-8")).get(key)
     except (OSError, ValueError, AttributeError):
         v = None
     return v if v in allowed else default
@@ -217,6 +218,8 @@ def apply(root, font):
     root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
     root.option_add("*TCombobox*Listbox.borderWidth", 0)
     root.option_add("*Menu.background", CARD)
+    root.option_add("*Menu.foreground", TEXT)
+    root.option_add("*Menu.selectColor", TEXT)
     root.option_add("*Menu.activeBackground", ON)
     root.option_add("*Menu.activeForeground", "#ffffff")
     root.option_add("*Menu.relief", "flat")
