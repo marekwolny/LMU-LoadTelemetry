@@ -63,6 +63,14 @@ class Kneeboard(unittest.TestCase):
         K.restore(self.root)
         self.assertEqual(self.read("Views.json"), VIEWS)
 
+    def test_panels_added_by_hand_are_not_doubled(self):
+        mine = {"ID": "{CCCC0000-0000-4000-8000-000000000003}", "Title": "Dash", "Type": "WindowCapture",
+                "Settings": {"Spec": {"Title": "LMU VR Dash", "MatchTitle": "Exact"}}}
+        view = {"Guid": "{3}", "Name": "Dash", "DefaultTabID": mine["ID"], "VR": {"Enabled": True, "Type": "Independent"}}
+        tabs, views = K.plan(TABS + [mine], dict(VIEWS, Views=VIEWS["Views"] + [view]), ["dash", "car"])
+        self.assertEqual([t["Title"] for t in tabs], ["TP Delta", "Notes", "Dash", "LMU VR Car"])
+        self.assertEqual([v["Name"] for v in views["Views"]], ["Notes", "TP Delta", "Dash", "LMU VR Car"])
+
     def test_nothing_changes_while_it_runs(self):
         self.running.return_value = True
         with self.assertRaises(ValueError):

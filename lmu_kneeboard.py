@@ -69,22 +69,30 @@ def _view(key):
             "Pose": {"X": x, "EyeY": y, "Z": -0.85, "RX": rx, "RY": 0.0}}}}
 
 
-def _is_tinypedal(tab) -> bool:
-    spec = (tab.get("Settings") or {}).get("Spec") or {}
-    return tab.get("Type") == "WindowCapture" and str(spec.get("Title", "")).startswith("TinyPedal")
+def _title(tab) -> str:
+    """Tytul okna przechwytywanego przez karte."""
+    if tab.get("Type") != "WindowCapture":
+        return ""
+    return str(((tab.get("Settings") or {}).get("Spec") or {}).get("Title", ""))
 
 
 def plan(tabs: list, views: dict, keys) -> tuple[list, dict]:
-    """Nowe karty i widoki. Widoki TinyPedala zostaja, ale wylaczone; nasze juz ustawione nie zmieniaja miejsca."""
-    old = {t["ID"].lower() for t in tabs if _is_tinypedal(t)}
-    tabs = tabs + [_tab(k) for k in keys if TAB[k] not in {t["ID"].lower() for t in tabs}]
+    """Nowe karty i widoki. Widoki TinyPedala zostaja, ale wylaczone. Panele juz dodane (tu albo recznie
+    w OpenKneeboard) zostaja takie, jakie sa."""
+    guid = lambda x: str(x or "").lower()
+    old = {guid(t["ID"]) for t in tabs if _title(t).startswith("TinyPedal")}
+    have = {_title(t): guid(t["ID"]) for t in tabs}
+    tabs = tabs + [_tab(k) for k in keys if vr_panel.TITLES[k] not in have]
     out = []
     for v in views.get("Views") or []:
-        if str(v.get("DefaultTabID", "")).lower() in old and v.get("VR"):
+        if guid(v.get("DefaultTabID")) in old and v.get("VR"):
             v = dict(v, VR=dict(v["VR"], Enabled=False))
         out.append(v)
-    have = {str(v.get("Guid", "")).lower() for v in out}
-    out += [_view(k) for k in keys if VIEW[k] not in have]
+    shown = {guid(v.get("DefaultTabID")) for v in out}
+    for k in keys:
+        tab = have.get(vr_panel.TITLES[k], TAB[k])
+        if tab not in shown:
+            out.append(dict(_view(k), DefaultTabID=tab))
     if len(out) > MAX_VIEWS:
         raise ValueError(f"OpenKneeboard can show {MAX_VIEWS} views at most. Remove some of them there first.")
     return tabs, dict(views, Views=out)
