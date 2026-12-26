@@ -3,5 +3,5 @@
 VERSION = "1.0.0"
 # dzien i numer kolejnej zmiany, widoczne w oknie obok numeru: podbijac przy kazdej zmianie programu
 # (samo BUILD nie publikuje wydania)
-BUILD = "2026-12-26.4"
+BUILD = "2026-12-26.5"
 FULL = f"{VERSION} · {BUILD}"

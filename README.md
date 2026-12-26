@@ -170,8 +170,9 @@ Everything lives in **one window**, and you browse results inside the app (no br
     last lap), *LMU VR Tyres*, *LMU VR Car*. "Show the panels in
     OpenKneeboard" adds them to the headset and turns off the TinyPedal windows there ("Undo" brings the previous
     settings back); do not minimize the windows. "Show with sample data" helps to place them.
-    **Shift lights** come on one by one; right after the last red one they all turn blue: shift now (no lights in
-    top gear). They use the best upshift rpm of your car: GT3 measured by Blamant, other cars calculated from
+    **Shift lights** come on one by one; right after the last red one they all turn blue: shift now (no lights
+    in top gear). Second look: "shift lights from the edges to the centre", where the three middle ones turn
+    blue. They use the best upshift rpm of your car: GT3 measured by Blamant, other cars calculated from
     recordings; `~` marks a guess (no data for the car: just before the limiter). "Measure from my recordings"
     calculates the cars you drive.
     **Fastest laps**: history per track and class, and the lap for the delta. Load your own lap, any driver's lap
