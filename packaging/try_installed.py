@@ -89,6 +89,8 @@ def run(*args):
 # --- dane z "wczesniejszej wersji" w osobnym folderze
 data = Path(tempfile.mkdtemp()) / "Stare nagrania ąę"
 shutil.copytree(ROOT / "records_demo", data / "records")
+for f in list((data / "records").iterdir()):        # drugie nagranie z tego samego toru
+    shutil.copy(f, f.with_name(f.name.replace("20261103", "20261104")))
 (data / "lmu_app_settings.json").write_text('{"player": "Tester"}', encoding="utf-8")
 HOME.mkdir(parents=True, exist_ok=True)
 (HOME / "data_folder.txt").write_text(str(data), encoding="utf-8")
@@ -110,6 +112,10 @@ for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "python/LICENSE.txt"):
 p = run("analyze.py", rec, "--out", data / "analysis" / "x")
 assert p.returncode == 0 and p.stdout.strip(), "analysis"
 assert (data / "analysis" / "x" / "report.html").exists(), "HTML report"
+# analiza toru: kilka nagran liczy sie w kilku procesach tego samego exe, zaden nie moze otworzyc okna
+p = run("track_analysis.py", "--track", "Demo Raceway (SYNTHETIC)", "--player", "Demo_Mid", "--out", data / "analysis" / "t")
+assert p.returncode == 0 and (data / "analysis" / "t" / "summary.json").exists(), "track analysis"
+assert not window(), "a background process opened a window"
 # proces liczacy w tle: tak okno czyta nagrania
 p = subprocess.run([EXE, "-u", "lmu_work.py"], capture_output=True, timeout=120, input=pickle.dumps(
     ("lmu_laps", "cached", (str(rec), str(data / "analysis" / "_laps"), 4000.0))))

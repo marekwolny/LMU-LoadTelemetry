@@ -207,6 +207,7 @@ class LmuApp:
         self.batch = []           # kolejka "analizuj nowe"
         self.batch_running = set()  # sesje analizowane teraz rownolegle
         self.batch_stats = [0, 0]   # [gotowe, bledy]
+        self.track_auto = False     # analiza klasy zaczeta sama, nie przyciskiem
         self.settings = read_json(SETTINGS)
         RECORDS.mkdir(exist_ok=True)
         ANALYSIS.mkdir(exist_ok=True)
@@ -3042,6 +3043,7 @@ class LmuApp:
         self._cls_auto.add(key)
         self.log(f"class analysis starts by itself: {info['track']} / {info['cls'] or '?'}")
         self.generate_track_report()
+        self.track_auto = bool(self.busy)
 
     @staticmethod
     def _is_cls(info):
@@ -3217,7 +3219,9 @@ class LmuApp:
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _fail(self, title, tail):
+    def _fail(self, title, tail, quiet=False):
+        if quiet:
+            return
         detail = "\n".join(t for t in tail if t.strip())[-700:]
         if not self.log_visible:
             self.toggle_log()
@@ -3623,6 +3627,7 @@ class LmuApp:
     def _track_done(self, rc, tail, iid):
         self.busy_iid = None
         self._set_busy(None)
+        quiet, self.track_auto = self.track_auto, False
         old = self._info(iid)
         if old:
             self.view_sel.pop(str(old["outdir"]), None)
@@ -3633,7 +3638,8 @@ class LmuApp:
             self.log("report ready: track analysis")
         else:
             self.set_status("Track analysis failed.")
-            self._fail("Track analysis", tail)
+            # analiza zaczeta przez program: bez okna, ktore zatrzymaloby pobieranie aktualizacji i reszte
+            self._fail("Track analysis", tail, quiet)
 
     # ================================================================ nagrywanie
     def toggle_recording(self):
