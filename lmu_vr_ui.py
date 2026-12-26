@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import lmu_classes
 import lmu_i18n
+import lmu_kneeboard
 import lmu_paths
 import lmu_refs
 import lmu_shift
@@ -197,14 +198,39 @@ class VrWindow:
         lmu_theme.flow(opts)
 
         card = self._section(f, "In the headset")
-        self._text(card, "OpenKneeboard → Settings → Tabs → add a “Window capture” tab for each panel and pick its "
-                         "window, for example “LMU VR Dash”. Set it to match the window title exactly.")
+        self._text(card, "The panels are shown in the headset by OpenKneeboard. One click adds them there and turns off "
+                         "the TinyPedal windows. OpenKneeboard must be closed.")
+        row = ttk.Frame(card, style="White.TFrame")
+        row.pack(fill="x", pady=(2, 6))
+        ttk.Button(row, text="Show the panels in OpenKneeboard", command=self._kneeboard).pack(side="left")
+        self.btn_back = ttk.Button(row, text="Undo", command=lambda: self._kneeboard(back=True))
+        self.btn_back.pack(side="left", padx=8)
+        lmu_theme.flow(row)
+        self._back_state()
         self._text(card, "Do not minimize the panels: OpenKneeboard gets no picture from a minimized window. Other "
                          "windows may cover them.")
 
         card = self._section(f, "Upshift rpm")
         self.shift = self._text(card)
         ttk.Button(card, text="Measure from my recordings", command=self._measure).pack(anchor="w", pady=(4, 0))
+
+    def _back_state(self):
+        on = lmu_kneeboard.switched(lmu_kneeboard.settings_dir())
+        self.btn_back.configure(state="normal" if on else "disabled")
+
+    def _kneeboard(self, back=False):
+        root = lmu_kneeboard.settings_dir()
+        try:
+            if back:
+                lmu_kneeboard.restore(root)
+            else:
+                lmu_kneeboard.switch(root, [k for k in NAMES if k in vr_panel.read_config()["on"]])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            messagebox.showerror("VR panels", str(e), parent=self.win)
+            return
+        self._back_state()
+        self._note("OpenKneeboard is back to its previous settings." if back else
+                   "Done. Start OpenKneeboard: it shows the panels as soon as they are open.")
 
     def _build_laps(self, f):
         bar = ttk.Frame(f)

@@ -150,9 +150,9 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
   - **Panele VR: telemetria na żywo w goglach** (`vr_panel.py`, bez nagrywania i bez drugiej aplikacji).
     Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
     hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie), *LMU VR Delta* (do wybranego
-    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. W OpenKneeboard dodaj dla każdego
-    kartę „Window capture” z dopasowaniem dokładnie po tytule okna; okien nie minimalizuj. „Pokaż na
-    przykładowych danych” pomaga je ustawić.
+    okrążenia, sesji, stintu i poprzedniego), *LMU VR Tyres*, *LMU VR Car*. Przycisk
+    „Pokaż panele w OpenKneeboard” dodaje je do gogli i wyłącza tam okna TinyPedala („Cofnij” przywraca
+    poprzednie ustawienia); okien nie minimalizuj. „Pokaż na przykładowych danych” pomaga je ustawić.
     **Diody** używają najlepszych obrotów zmiany biegu Twojego auta: GT3 zmierzył Blamant, inne auta są policzone
     z nagrań; `~` oznacza oszacowanie (brak danych o aucie: tuż przed odcięciem). „Policz z moich nagrań” liczy
     auta, którymi jeździsz.

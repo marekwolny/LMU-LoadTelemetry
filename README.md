@@ -167,8 +167,9 @@ Everything lives in **one window**, and you browse results inside the app (no br
   - **VR panels: live telemetry in the headset** (`vr_panel.py`, no recording needed, no second app).
     Four windows for OpenKneeboard: *LMU VR Dash* (shift lights, gear, speed, rpm, pedals, brake bias, TC/ABS and
     a 10 s trace with the lap you chase as dashed lines), *LMU VR Delta* (to the chosen lap, session, stint and
-    last lap), *LMU VR Tyres*, *LMU VR Car*. In OpenKneeboard add a "Window capture" tab for each one, matched by
-    the exact window title; do not minimize the windows. "Show with sample data" helps to place them.
+    last lap), *LMU VR Tyres*, *LMU VR Car*. "Show the panels in
+    OpenKneeboard" adds them to the headset and turns off the TinyPedal windows there ("Undo" brings the previous
+    settings back); do not minimize the windows. "Show with sample data" helps to place them.
     **Shift lights** use the best upshift rpm of your car: GT3 measured by Blamant, other cars calculated from
     recordings; `~` marks a guess (no data for the car: just before the limiter). "Measure from my recordings"
     calculates the cars you drive.

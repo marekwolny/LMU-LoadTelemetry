@@ -362,10 +362,20 @@ PL = {
     "mph": "mph",
     "open together with the app": "otwieraj razem z aplikacją",
     "In the headset": "W goglach",
-    "OpenKneeboard → Settings → Tabs → add a “Window capture” tab for each panel and pick its window, for example "
-    "“LMU VR Dash”. Set it to match the window title exactly":
-        "OpenKneeboard → Settings → Tabs → dodaj kartę „Window capture” dla każdego panelu i wskaż jego okno, na "
-        "przykład „LMU VR Dash”. Ustaw dopasowanie dokładnie po tytule okna",
+    "The panels are shown in the headset by OpenKneeboard. One click adds them there and turns off the TinyPedal windows. "
+    "OpenKneeboard must be closed":
+        "W goglach panele pokazuje OpenKneeboard. Jedno kliknięcie dodaje je tam i wyłącza okna TinyPedala. OpenKneeboard "
+        "musi być zamknięty",
+    "Show the panels in OpenKneeboard": "Pokaż panele w OpenKneeboard", "Undo": "Cofnij",
+    "OpenKneeboard is back to its previous settings": "OpenKneeboard ma znowu poprzednie ustawienia",
+    "Done. Start OpenKneeboard: it shows the panels as soon as they are open":
+        "Gotowe. Uruchom OpenKneeboard: pokaże panele, gdy tylko będą otwarte",
+    "OpenKneeboard settings not found. Install it and start it once":
+        "Nie znaleziono ustawień OpenKneeboard. Zainstaluj go i uruchom raz",
+    "Close OpenKneeboard first, it overwrites its settings while running":
+        "Najpierw zamknij OpenKneeboard, bo w trakcie działania nadpisuje swoje ustawienia",
+    "OpenKneeboard can show {#} views at most. Remove some of them there first":
+        "OpenKneeboard pokazuje najwyżej {} widoków. Najpierw usuń tam część z nich",
     "Do not minimize the panels: OpenKneeboard gets no picture from a minimized window. Other windows may cover them":
         "Nie minimalizuj paneli: ze zminimalizowanego okna OpenKneeboard nie dostaje obrazu. Inne okna mogą je zasłaniać",
     "Upshift rpm": "Obroty zmiany biegu",
