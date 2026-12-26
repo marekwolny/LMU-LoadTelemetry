@@ -305,7 +305,7 @@ class VrWindow:
     def _shift_text(self):
         own = lmu_shift.load_own()
         self.shift.configure(text=(
-            "The shift lights fill up to the best upshift rpm of your car, and the gear turns blue when it is time. "
+            "The shift lights fill up one by one. Right after the last red one they all turn blue: shift now. "
             "GT3: rpm measured by Blamant. Other cars: measured from recordings, and “~” marks a guess (just before "
             "the limiter)."))
         if own:

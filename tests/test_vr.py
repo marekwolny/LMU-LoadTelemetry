@@ -182,6 +182,36 @@ class Shift(unittest.TestCase):
         self.assertEqual(lmu_shift.points(None, "", 8000), {"gears": {}, "any": 7880, "source": "limiter"})
         self.assertIsNone(lmu_shift.points(None, "", 0))
 
+    def pull(self, rate, noise=0.0, thr=1.0, top=False, hz=50):
+        """[(rpm, lights, shift now)] of one full-throttle pull from 6000 to 8200 rpm, upshift at 8000."""
+        lights, out, n = lmu_live.ShiftLights(), [], 0
+        while (rpm := 6000 + rate * n / hz) < 8200:
+            out.append((rpm, *lights.update(3, top, rpm + noise * (-1) ** n, rate, 8000, thr)))
+            n += 1
+        return out
+
+    def test_blue_comes_right_after_the_last_red(self):
+        for rate in (100, 300, 900, 1500, 2100):            # od najwyzszych biegow po pierwszy
+            out = self.pull(rate)
+            blue = next(i for i, o in enumerate(out) if o[2])
+            self.assertEqual(out[blue - 1][1], lmu_live.LEDS, rate)             # przedtem swiecila ostatnia czerwona
+            self.assertEqual(sorted({o[1] for o in out[:blue]}), list(range(lmu_live.LEDS + 1)), rate)
+            self.assertTrue(all(o[2] for o in out[blue:]), rate)
+            self.assertAlmostEqual(out[blue][0] + rate * lmu_live.SHIFT_LEAD, 8000, delta=rate / 50 + 1)
+
+    def test_lights_do_not_flicker(self):
+        steps = [o[1] + o[2] for o in self.pull(100, noise=70)]
+        self.assertEqual(steps, sorted(steps))
+
+    def test_no_shift_signal_without_throttle_or_a_higher_gear(self):
+        self.assertFalse(any(o[2] for o in self.pull(900, thr=0.3)))
+        self.assertFalse(any(o[1] or o[2] for o in self.pull(900, top=True)))
+        lights = lmu_live.ShiftLights()
+        self.assertEqual(lights.update(3, False, 8000, 0, 8000, 1.0), (lmu_live.LEDS, False))   # nagly skok obrotow
+        self.assertEqual(lights.update(3, False, 8000, 0, 8000, 1.0), (lmu_live.LEDS, True))
+        self.assertEqual(lights.update(0, False, 8000, 0, 8000, 1.0), (0, False))
+        self.assertEqual(lights.update(4, False, 6500, 0, 8000, 1.0), (0, False))
+
     def test_measured_from_a_recording(self):
         """A car with a known engine: the upshift must be where the next gear pulls harder."""
         ratio = {3: 130.0, 4: 105.0, 5: 88.0}                               # obroty na m/s

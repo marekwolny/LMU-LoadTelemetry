@@ -19,10 +19,13 @@ G = 9.81
 TRAIL_SECONDS = 10.0
 TRAIL_STEP = 0.033
 FREEZE = 3.0                # s za linia: wynik calego okrazenia zamiast biezacej delty
-SHIFT_LEAD = 0.15           # s: tyle wczesniej zapala sie sygnal zmiany biegu
+SHIFT_LEAD = 0.15           # s: o tyle diody wyprzedzaja obroty (obraz w goglach i ruch reki)
+MAX_LEAD = 0.04             # ale najwyzej o 4% obrotow zmiany: buksowanie nie zapala diod za wczesnie
 LOCK, SPIN = 0.3, 0.1       # poslizg kola: blokada przy hamowaniu, buksowanie na gazie
 LEDS = 10
 LED_RANGE = 0.12            # diody zapalaja sie w ostatnich 12% obrotow przed zmiana
+RATE_SMOOTH = 0.25          # s: wygladzanie tempa obrotow (nierownosci toru kolysza nimi o ~100 obr/min)
+SHIFT_THROTTLE = 0.8        # sygnal zmiany tylko na gazie
 
 
 def txt(b) -> str:
@@ -59,6 +62,33 @@ class Lap:
         return lmu_refs.Trace([(r[0], r[8] - self.start) for r in self.rows] if len(self.rows) > 1 else [], time=total)
 
 
+class ShiftLights:
+    """Diody po kolei w rownych krokach obrotow; krok po ostatniej czerwonej wszystkie naraz: zmiana biegu.
+
+    Diody i sygnal licza sie z tych samych obrotow (z wyprzedzeniem), wiec sygnal nie wyprzedza czerwonych.
+    """
+
+    def __init__(self):
+        self.gear, self.step = None, 0
+
+    def update(self, gear, top, rpm, rate, target, thr):
+        """(ile diod, czy zmieniac). top: najwyzszy bieg, nie ma na co zmienic."""
+        if gear != self.gear:
+            self.gear, self.step = gear, 0
+        if gear < 1 or top or target <= 0:
+            self.step = 0
+            return 0, False
+        ahead = rpm + min(max(rate, 0.0) * SHIFT_LEAD, target * MAX_LEAD)
+        # krok LEDS = ostatnia czerwona, LEDS + 1 = obroty zmiany
+        x = LEDS + 1 + (ahead - target) / (target * LED_RANGE) * (LEDS + 1)
+        step = min(max(math.floor(x), 0), LEDS + 1)
+        if step > LEDS > self.step:
+            self.step = LEDS                            # ostatnia czerwona zawsze mignie przed niebieskimi
+        elif step > self.step or x < self.step - (3 if self.step > LEDS else 2):
+            self.step = step                            # cofa sie dopiero o kilka krokow: diody nie migocza
+        return min(self.step, LEDS), self.step > LEDS and thr > SHIFT_THROTTLE
+
+
 class Live:
     def __init__(self, folder=None, own_shift=None, save=True):
         self.folder, self.save = folder, save
@@ -91,6 +121,7 @@ class Live:
         self.bias0 = None
         self.rpm_prev = None
         self.rpm_rate = 0.0
+        self.lights = ShiftLights()
         self.rpm_top = 0.0
         self.torque_top = self.power_top = 0.0
         self.wear_lap = None
@@ -263,7 +294,7 @@ class Live:
         rpm, gear, limit = float(t.mEngineRPM), int(t.mGear), float(t.mEngineMaxRPM)
         if dt > 0:
             if self.rpm_prev and self.rpm_prev[1] == gear:
-                self.rpm_rate += ((rpm - self.rpm_prev[0]) / dt - self.rpm_rate) * min(1.0, dt / 0.1)
+                self.rpm_rate += ((rpm - self.rpm_prev[0]) / dt - self.rpm_rate) * min(1.0, dt / RATE_SMOOTH)
             else:
                 self.rpm_rate = 0.0
         self.rpm_prev = (rpm, gear)
@@ -274,14 +305,11 @@ class Live:
         car = lmu_shift.identify(cls, vehicle, txt(t.mVehicleModel), limit)
         p = lmu_shift.points(car, track, limit, self.own_shift)
         target = (p["gears"].get(gear, p["any"]) if p else limit) or 0
-        last = gear < 1 or (t.mMaxGears and gear >= t.mMaxGears)
-        ahead = rpm + max(self.rpm_rate, 0.0) * SHIFT_LEAD
-        leds = 0
-        if target > 0:
-            leds = min(max(math.ceil((rpm - target * (1 - LED_RANGE)) / (target * LED_RANGE) * LEDS), 0), LEDS)
+        top = bool(t.mMaxGears and gear >= t.mMaxGears)
+        leds, now = self.lights.update(gear, top, rpm, self.rpm_rate, target, thr)
         return {"rpm": rpm, "rpm_max": limit, "rpm_top": self.rpm_top, "shift": target,
                 "shift_source": p["source"] if p else None, "leds": leds,
-                "shift_now": bool(target > 0 and not last and thr > 0.8 and ahead >= target),
+                "shift_now": now,
                 "turbo": float(t.mTurboBoostPressure) / 1e5, "torque": torque, "power": power,
                 "torque_top": self.torque_top, "power_top": self.power_top,
                 "water": float(t.mEngineWaterTemp), "oil": float(t.mEngineOilTemp)}
