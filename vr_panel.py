@@ -18,6 +18,7 @@ import threading
 import time
 import tkinter as tk
 import tkinter.font as tkfont
+from collections import deque
 
 import lmu_i18n
 import lmu_live
@@ -28,10 +29,11 @@ CONFIG = lmu_paths.DATA / "vr_panels.json"
 PLACES = lmu_paths.DATA / "vr_windows.json"
 TITLES = {"dash": "LMU VR Dash", "delta": "LMU VR Delta", "tyres": "LMU VR Tyres", "car": "LMU VR Car"}
 DEFAULTS = {"on": ["dash", "delta", "tyres", "car"], "size": 100, "top": False, "kmh": True}
-SIZES = {"dash": (900, 318), "delta": (440, 128), "tyres": (440, 330), "car": (440, 470)}
+SIZES = {"dash": (900, 318), "delta": (440, 128), "tyres": (440, 386), "car": (440, 490)}
 FAST, SLOW = 25, 200        # ms miedzy klatkami: szybkie panele / opony i auto
+IDLE = 250                  # ms, gdy gra nie daje nowych klatek (menu, pauza)
 
-BG, BOX, INK, DIM, LINE = "#0b0b0d", "#1b1b1f", "#ffffff", "#9a9aa2", "#3a3a40"
+BG, BOX, INK, DIM, LINE = "#0b0b0d", "#1b1b1f", "#ffffff", "#b8b8c0", "#3a3a40"
 GREEN, RED, YELLOW, CYAN, PINK, ORANGE, BLUE = ("#5fe000", "#ff3b30", "#ffd60a", "#00e5ff", "#ff4dff", "#ff9f0a",
                                                 "#4da3ff")
 NUMBERS = "Consolas"
@@ -109,7 +111,7 @@ class Panel:
     def text(self, x, y, px, text="", fill=INK, anchor="center", bold=True, face=NUMBERS):
         return self.cv.create_text(*self.xy(x, y), text=text, fill=fill, anchor=anchor, font=self.font(px, bold, face))
 
-    def label(self, x, y, text, anchor="w", px=13):
+    def label(self, x, y, text, anchor="w", px=17):
         return self.text(x, y, px, text, DIM, anchor, False, LABELS)
 
     def line(self, *pts, fill=LINE, width=1, **kw):
@@ -137,58 +139,62 @@ class Dash(Panel):
         self.leds = [self.rect(10 + i * (w + gap), 10, 10 + i * (w + gap) + w, 38, "#222226") for i in range(10)]
         self.rect(10, 48, 170, 208)
         self.gear = self.text(90, 118, 128, "N")
-        self.shift = self.text(90, 194, 17, "", DIM)
+        self.shift = self.text(90, 193, 23, "", DIM)
         self.rect(180, 48, 400, 128)
         self.speed = self.text(388, 90, 64, "0", anchor="e")
-        self.label(190, 62, "km/h")
+        self.label(188, 62, "km/h")
         self.rpm_bg = self.rect(180, 136, 400, 156)
         self.rpm_bar = self.rect(180, 136, 180, 156, INK)
         self.mark = self.line(380, 132, 380, 160, fill=CYAN, width=3)
         self.rpm = self.text(388, 182, 30, "0", anchor="e")
-        self.label(190, 182, "rpm")
+        self.label(188, 182, "rpm")
         self.names = []
         for i, (name, col) in enumerate((("min", INK), ("max", INK), ("top", DIM))):
             self.rect(410 + i * 100, 48, 502 + i * 100, 92)
-            self.label(416 + i * 100, 57, name, px=11)
-            self.names.append(self.text(497 + i * 100, 75, 25, "", col, "e"))
+            self.label(415 + i * 100, 70, name)
+            self.names.append(self.text(498 + i * 100, 70, 27, "", col, "e"))
         self.bias_box = self.rect(410, 100, 602, 144)
-        self.label(416, 109, "brake bias", px=11)
-        self.bias = self.text(530, 125, 25, "", anchor="e")
-        self.bias_d = self.text(597, 125, 18, "", DIM, "e")
+        self.label(416, 122, "bias")
+        self.bias = self.text(548, 122, 27, "", anchor="e")
+        self.bias_d = self.text(598, 122, 20, "", DIM, "e")
         self.rect(610, 100, 702, 144)
-        self.label(616, 109, "migration", px=11)
-        self.mig = self.text(697, 125, 25, "", anchor="e")
+        self.label(615, 122, "migr.")
+        self.mig = self.text(698, 122, 27, "", anchor="e")
         self.tc_box = self.rect(410, 152, 552, 208)
-        self.label(416, 162, "TC", px=12)
-        self.tc = self.text(547, 183, 32, "", anchor="e")
+        self.label(418, 180, "TC", px=20)
+        self.tc = self.text(545, 180, 38, "", anchor="e")
         self.abs_box = self.rect(560, 152, 702, 208)
-        self.label(566, 162, "ABS", px=12)
-        self.abs = self.text(697, 183, 32, "", anchor="e")
+        self.label(568, 180, "ABS", px=20)
+        self.abs = self.text(695, 180, 38, "", anchor="e")
         self.bars = {}
         for i, (key, col) in enumerate((("soc", CYAN), ("ffb", "#a0a0a0"), ("clutch", BLUE), ("brake", RED),
                                         ("throttle", GREEN))):
             x = 712 + i * 36
-            self.rect(x, 48, x + 30, 190)
-            self.label(x + 15, 200, {"soc": "bat", "ffb": "ffb", "clutch": "clu", "brake": "brk", "throttle": "thr"}[key],
-                       "center", 11)
-            self.bars[key] = (self.rect(x, 190, x + 30, 190, col), x, col)
-        # wykres ostatnich 10 s; przerywane = okrazenie odniesienia w tym samym miejscu toru
-        self.x0, self.x1, self.y0, self.y1 = 10, 890, 218, 308
-        self.rect(self.x0, self.y0, self.x1, self.y1)
+            self.rect(x, 48, x + 30, 188)
+            self.label(x + 15, 199, {"soc": "bat", "ffb": "ffb", "clutch": "clu", "brake": "brk", "throttle": "thr"}[key],
+                       "center", 15)
+            self.bars[key] = (self.rect(x, 188, x + 30, 188, col), x, col)
+        # wykres ostatnich 10 s; przerywane = okrazenie odniesienia w tym samym miejscu toru.
+        # Osobne plotno: inaczej Tk maluje przy kazdej klatce caly panel, od diod po wykres
+        k = self.k
+        self.gw, self.gh = round(880 * k), round(90 * k)
+        g = self.graph = tk.Canvas(self.win, width=self.gw, height=self.gh, background=BOX, highlightthickness=0)
+        g.place(x=round(10 * k), y=round(218 * k))
         for f in (0.25, 0.5, 0.75):
-            y = self.y0 + (self.y1 - self.y0) * f
-            self.line(self.x0, y, self.x1, y)
-        flat = (0, 0, 0, 0)
-        self.plots = {k: self.line(*flat, fill=c, width=w, **kw) for k, c, w, kw in (
-            ("rs", "#a89a30", 1.5, {"dash": (5, 4)}), ("rt", "#4f9a28", 1.5, {"dash": (5, 4)}),
-            ("rb", "#b04a40", 1.5, {"dash": (5, 4)}), ("s", YELLOW, 2, {}), ("t", GREEN, 2.5, {}),
-            ("b", RED, 2.5, {}))}
-        self.slips = [self.rect(0, 0, 0, 0, YELLOW) for _ in range(24)]
+            g.create_line(0, self.gh * f, self.gw, self.gh * f, fill=LINE)
+        self.plots = [g.create_line(0, 0, 0, 0, fill=c, width=max(1, w * k), state="hidden", **kw) for c, w, kw in (
+            (GREEN, 3, {}), (RED, 3, {}), (YELLOW, 2, {}),
+            ("#7fd04a", 1.5, {"dash": (5, 4)}), ("#e07a6e", 1.5, {"dash": (5, 4)}), ("#cfbd4a", 1.5, {"dash": (5, 4)}))]
+        for item in self.plots[3:]:
+            g.tag_lower(item, self.plots[0])
+        self.slips = [g.create_rectangle(0, 0, 0, 0, outline="", state="hidden") for _ in range(24)]
+        self.hist = deque()             # (czas, gotowe wysokosci linii, kolor poslizgu)
+        self.odd = False
         self.limit = self.text(450, 24, 24, "", INK)
 
     def bar(self, key, v, col=None):
         item, x, base = self.bars[key]
-        self.move(item, x, 190 - 142 * min(max(v or 0.0, 0.0), 1.0), x + 30, 190)
+        self.move(item, x, round(188 - 140 * min(max(v or 0.0, 0.0), 1.0)), x + 30, 188)
         self.set(item, fill=col or base)
 
     def draw(self, o):
@@ -232,41 +238,61 @@ class Dash(Panel):
         self.trail(o)
 
     def trail(self, o):
-        pts, end = o["trail"], o["trail_et"]
-        w, h = self.x1 - self.x0, self.y1 - self.y0 - 6
-        X = lambda t: self.x1 - (end - t) / lmu_live.TRAIL_SECONDS * w
-        Y = lambda v: self.y1 - 3 - min(max(v, 0.0), 1.0) * h
-        lines = {k: [] for k in self.plots}
+        """20 razy na sekunde; wysokosci liczone raz, potem punkty tylko sie przesuwaja."""
+        self.odd = not self.odd
+        if self.odd:
+            return
+        pts, end, hist = o["trail"], o["trail_et"], self.hist
+        bottom, h, w = self.gh - 2 * self.k, self.gh - 4 * self.k, self.gw
+        Y = lambda v: round(bottom - min(max(v, 0.0), 1.0) * h, 1)
+        if hist and (not pts or hist[-1][0] > pts[-1][0]):       # nowa sesja: zegar zaczyna od nowa
+            hist.clear()
+        new = []
+        for p in reversed(pts):
+            if hist and p[0] <= hist[-1][0]:
+                break
+            new.append(p)
+        for t, thr, brk, spd, ref, lock, spin in reversed(new):
+            hist.append((t, (Y(thr), Y(brk), Y(spd / 95.0), *((Y(ref[0]), Y(ref[1]), Y(ref[2] / 95.0)) if ref else
+                                                              (None,) * 3)), YELLOW if lock else PINK if spin else None))
+        while hist and end - hist[0][0] > lmu_live.TRAIL_SECONDS:
+            hist.popleft()
+        scale = w / lmu_live.TRAIL_SECONDS
+        xs = [round(w - (end - e[0]) * scale, 1) for e in hist]
+        for n, item in enumerate(self.plots):
+            line, y0, y1, x1 = [], None, None, 0
+            for x, e in zip(xs, hist):
+                y = e[1][n]
+                if y is None:
+                    continue
+                if y == y1 == y0:           # prosty odcinek: wystarcza jego konce
+                    line[-2] = x
+                else:
+                    line += (x, y)
+                y0, y1 = y1, y
+            if len(line) >= 4:
+                self.graph.coords(item, *line)
+            self.show(item, len(line) >= 4)
         slips, run = [], None
-        for t, thr, brk, spd, ref, lock, spin in pts:
-            x = X(t)
-            lines["t"] += (x, Y(thr))
-            lines["b"] += (x, Y(brk))
-            lines["s"] += (x, Y(spd / 95.0))
-            if ref:
-                lines["rt"] += (x, Y(ref[0]))
-                lines["rb"] += (x, Y(ref[1]))
-                lines["rs"] += (x, Y(ref[2] / 95.0))
-            c = YELLOW if lock else PINK if spin else None
-            if run and run[0] == c:
+        for x, e in zip(xs, hist):
+            if run and run[0] == e[2]:
                 run[2] = x
             else:
-                run = [c, x, x] if c else None
+                run = [e[2], x, x] if e[2] else None
                 if run:
                     slips.append(run)
-        for k, item in self.plots.items():
-            v = lines[k]
-            self.set(item, state="normal" if len(v) >= 4 else "hidden")
-            if len(v) >= 4:
-                self.cv.coords(item, *self.xy(*v))
         slips = slips[-len(self.slips):]
         for i, item in enumerate(self.slips):
             if i < len(slips):
                 c, a, b = slips[i]
-                self.move(item, a, self.y0, max(b, a + 3), self.y0 + 6)
-                self.set(item, fill=c, state="normal")
-            else:
-                self.set(item, state="hidden")
+                self.graph.coords(item, a, 0, max(b, a + 3), 7 * self.k)
+                self.graph.itemconfigure(item, fill=c)
+            self.show(item, i < len(slips))
+
+    def show(self, item, on):
+        if self.old.get(("graph", item)) != on:
+            self.old["graph", item] = on
+            self.graph.itemconfigure(item, state="normal" if on else "hidden")
 
 
 class Delta(Panel):
@@ -279,13 +305,13 @@ class Delta(Panel):
         self.box = self.rect(10, 34, 220, 90)
         self.big = self.text(115, 62, 46, "–")
         self.time = self.text(430, 49, 27, "", anchor="e")
-        self.ref = self.text(430, 77, 17, "", DIM, "e", False)
+        self.ref = self.text(430, 77, 21, "", DIM, "e", False)
         self.small = []
         for i, name in enumerate(("session", "stint", "last lap")):
             x = 10 + i * 142
             self.rect(x, 96, x + 136, 120)
-            self.label(x + 5, 108, name, px=12)
-            self.small.append(self.text(x + 132, 108, 19, "–", anchor="e"))
+            self.label(x + 5, 108, name, px=16)
+            self.small.append(self.text(x + 132, 108, 21, "–", anchor="e"))
 
     def draw(self, o):
         d = o["delta"]
@@ -309,19 +335,19 @@ class Tyres(Panel):
     def build(self):
         self.t = []
         for i in range(4):
-            x, y = 10 + (i % 2) * 215, 10 + (i // 2) * 158
-            self.rect(x, y, x + 205, y + 150)
+            x, y = 10 + (i % 2) * 215, 10 + (i // 2) * 188
+            self.rect(x, y, x + 205, y + 180)
             cells = [(self.rect(x + 6 + n * 65, y + 6, x + 69 + n * 65, y + 44),
-                      self.text(x + 37 + n * 65, y + 26, 28, "", "#000000")) for n in range(3)]
-            item = {"cells": cells, "left": self.text(x + 8, y + 68, 32, "", anchor="w")}
-            item["wear"] = self.text(x + 198, y + 68, 21, "", DIM, "e")
+                      self.text(x + 37 + n * 65, y + 26, 31, "", "#000000")) for n in range(3)]
+            item = {"cells": cells, "left": self.text(x + 8, y + 66, 34, "", anchor="w")}
+            item["wear"] = self.text(x + 198, y + 67, 23, "", DIM, "e")
             for n, name in enumerate(("laps", "min", "end")):
-                self.label(x + 8 + n * 66, y + 93, name, px=11)
-                item[name] = self.text(x + 8 + n * 66, y + 109, 20, "", anchor="w")
-            self.rect(x + 8, y + 128, x + 197, y + 142, "#2c2c31")
-            item["bar"], item["x"], item["y"] = self.rect(x + 8, y + 128, x + 8, y + 142, "#8a8a92"), x + 8, y + 128
-            item["load"] = self.text(x + 102, y + 135, 13, "", INK)
-            item["name"] = self.text(x + 193, y + 135, 13, "", YELLOW, "e")
+                self.label(x + 8 + n * 66, y + 97, name, px=16)
+                item[name] = self.text(x + 8 + n * 66, y + 121, 26, "", anchor="w")
+            self.rect(x + 8, y + 148, x + 197, y + 172, "#2c2c31")
+            item["bar"], item["x"], item["y"] = self.rect(x + 8, y + 148, x + 8, y + 172, "#6c6c75"), x + 8, y + 148
+            item["load"] = self.text(x + 96, y + 160, 19, "", INK)
+            item["name"] = self.text(x + 194, y + 160, 18, "", YELLOW, "e")
             self.t.append(item)
 
     def draw(self, o):
@@ -337,7 +363,7 @@ class Tyres(Panel):
             self.set(item["min"], text=num(t["minutes"]), fill=RED if (t["minutes"] or 99) < 6 else INK)
             self.set(item["end"], text="–" if t["end"] is None else f"{max(t['end'], 0) * 100:.0f}%",
                      fill=RED if (t["end"] if t["end"] is not None else 1) < 0.3 else INK)
-            self.move(item["bar"], item["x"], item["y"], item["x"] + 189 * min(t["share"] * 2, 1.0), item["y"] + 14)
+            self.move(item["bar"], item["x"], item["y"], item["x"] + 189 * min(t["share"] * 2, 1.0), item["y"] + 24)
             self.set(item["load"], text=f"{t['share'] * 100:.0f}%", fill=RED if t["load"] < 1 else INK)
         front, rear = o["compounds"]
         for item, name in zip(self.t, (front, front, rear, rear)):
@@ -353,10 +379,10 @@ class Car(Panel):
     def build(self):
         self.v = {}
         for i, (name, key) in enumerate(self.ROWS):
-            self.cell(10 + (i % 2) * 110, 10 + (i // 2) * 52, 104, name, key)
+            self.cell(10 + (i % 2) * 110, 10 + (i // 2) * 56, 104, name, key)
         for i, (name, key) in enumerate((("braking g", "decel"), ("best g", "decel_max"), ("lock front", "lock_f"),
                                          ("lock rear", "lock_r"))):
-            self.cell(10 + (i % 2) * 110, 172 + (i // 2) * 52, 104, name, key)
+            self.cell(10 + (i % 2) * 110, 186 + (i // 2) * 56, 104, name, key)
         self.cx, self.cy, self.r = 335, 115, 95
         for g in (1, 2, 3):
             r = self.r * g / 3.2
@@ -365,20 +391,20 @@ class Car(Panel):
         self.line(self.cx, self.cy - self.r, self.cx, self.cy + self.r)
         self.g = self.line(0, 0, 0, 0, fill="#c23a2c", width=3)
         self.dot = self.cv.create_oval(0, 0, 0, 0, fill=INK, outline="")
-        self.g_text = self.text(self.cx, 228, 20, "")
-        self.label(self.cx, 252, "side g / long g", "center", 12)
-        self.line(10, 284, 430, 284)
+        self.g_text = self.text(self.cx, 232, 25, "")
+        self.label(self.cx, 262, "side g / long g", "center", 16)
+        self.line(10, 302, 430, 302)
         for i, (name, key) in enumerate((("track °C", "track_temp"), ("air °C", "air_temp"), ("rain", "rain"),
                                          ("wet track", "wet"))):
-            self.cell(10 + i * 106, 294, 100, name, key)
-        self.cell(10, 350, 206, "fuel", "fuel")
-        self.cell(222, 350, 208, "fuel for laps", "fuel_laps")
-        self.cell(10, 406, 420, "best upshift rpm", "shift")
+            self.cell(10 + i * 106, 312, 100, name, key)
+        self.cell(10, 370, 206, "fuel", "fuel")
+        self.cell(222, 370, 208, "fuel for laps", "fuel_laps")
+        self.cell(10, 428, 420, "best upshift rpm", "shift")
 
     def cell(self, x, y, w, name, key):
-        self.rect(x, y, x + w, y + 46)
-        self.label(x + 5, y + 10, name, px=12)
-        self.v[key] = self.text(x + w - 5, y + 30, 23, "", anchor="e")
+        self.rect(x, y, x + w, y + 52)
+        self.label(x + 5, y + 12, name, px=16)
+        self.v[key] = self.text(x + w - 5, y + 35, 25, "", anchor="e")
 
     def draw(self, o):
         up = [" ▲" if d > e else " ▼" if d < -e else "" for d, e in zip(o["trend"], (0.2, 0.2, 0.01, 0.01))]
@@ -425,7 +451,7 @@ class App:
             self.places = {}
         self.panels = {}
         self.last = None
-        self.count = 0
+        self.count = self.empty = 0
         self.stop = threading.Event()
         self.rebuild()
         self.root.after(10, self.tick)
@@ -492,7 +518,9 @@ class App:
             self.count += 1
             self.draw(o, self.count % (SLOW // FAST) == 1)
         spent = (time.perf_counter() - t0) * 1000
-        self.root.after(max(2, round(FAST - spent)), self.tick)
+        self.empty = 0 if o else self.empty + 1
+        wait = FAST if self.empty < 40 else IDLE        # po sekundzie bez nowych klatek
+        self.root.after(max(2, round(wait - spent)), self.tick)
 
     def draw(self, o, slow):
         for key, p in self.panels.items():
@@ -521,7 +549,7 @@ class Game:
             except (L.SharedMemoryError, OSError, AttributeError):
                 return None
         try:
-            o = self.live.feed(self.shm.snapshot(), now)
+            o = self.live.feed(self.shm.player_snapshot(), now)
         except (L.SharedMemoryError, OSError, ValueError) as e:
             print(f"[VR] lost the game: {e}", flush=True)
             self.shm.close()

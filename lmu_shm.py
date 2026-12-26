@@ -573,6 +573,35 @@ class LmuSharedMemory:
             ctypes.memmove(ctypes.addressof(sm) + a, data, len(data))
         return sm
 
+    def player_snapshot(self) -> SharedMemoryObjectOut:
+        """Jak snapshot(), ale z samym autem gracza (w pierwszym miejscu): wielokrotnie mniej kopiowania."""
+        if not self._mm:
+            raise SharedMemoryError("LMU_Data is not open")
+        one, two = ctypes.sizeof(TelemInfoV01), ctypes.sizeof(VehicleScoringInfoV01)
+        for _ in range(5):
+            tel = self._mm[_N_TELEM:_TELEM]
+            slot = tel[SharedMemoryTelemetryData.playerVehicleIdx.offset]
+            cars = min(tel[0], MAX_VEHICLES)
+            at = _TELEM + slot * one
+            car = self._mm[at:at + one] if slot < cars else b""
+            head = self._mm[0:_VEH_SCORING]
+            row = b""
+            for k in range(max(0, min(self._int(_N_SCORING, 4), MAX_VEHICLES)) if car else 0):
+                a = _VEH_SCORING + k * two
+                if self._mm[a:a + 4] == car[:4]:            # oba rekordy zaczynaja sie od mID
+                    row = self._mm[a:a + two]
+                    break
+            if self._mm[0:_VEH_SCORING] == head and self._mm[at:at + len(car)] == car:
+                break
+        sm = self._one = getattr(self, "_one", None) or SharedMemoryObjectOut()
+        base = ctypes.addressof(sm)
+        for a, data in ((0, head), (_N_TELEM, tel), (_VEH_SCORING, row), (_TELEM, car)):
+            ctypes.memmove(base + a, data, len(data))
+        sm.telemetry.playerVehicleIdx = 0
+        sm.telemetry.activeVehicles = int(bool(car and row))
+        sm.scoring.scoringInfo.mNumVehicles = int(bool(car and row))
+        return sm
+
     def _int(self, pos: int, size: int) -> int:
         return int.from_bytes(self._mm[pos:pos + size], "little")
 

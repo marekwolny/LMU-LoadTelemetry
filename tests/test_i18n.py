@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 UI = ("lmu_app.py", "lmu_view.py", "lmu_laps_ui.py", "lmu_replay.py", "lmu_nav.py", "lmu_update_ui.py",
       "lmu_strategy_ui.py", "lmu_vr_ui.py", "vr_panel.py")
 SAME = {"LMU Telemetry", "TinyPedal", "MoTeC", "Setup", "Folder", "Ranking", "English", "Polski", "All", "HB", "vs",
-        "Markdown", "JSON", "Stop", "■  Stop", "rpm", "ABS"}
+        "Markdown", "JSON", "Stop", "■  Stop", "rpm", "ABS", "migr"}
 # tu liczba 7 wstawiona zamiast pola nie pasuje do wzoru, a prawdziwy tekst tak (sprawdzany nizej)
 INSERTED = {"Track analysis 7 (7)…", "Fuel 77  ·  for 7 laps", "stint 7: start 7 L", "  Laps & tyres  ",
             "7, 77.  Blue = not analyzed.  Track row = analysis across all sessions."}
