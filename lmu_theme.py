@@ -133,10 +133,11 @@ def _pixel(layers, x, y):
     return bytes((int(r + .5), int(g + .5), int(b + .5), int(a * 255 + .5)))
 
 
-def image(w, h, layers, margin=None):
+def image(w, h, layers, margin=None, mirror=False, flip=False):
     """layers: lista (sdf(x, y) -> float, kolor, alfa, miekkosc) od spodu do gory.
     margin: ksztalt jest staly dalej niz `margin` px od krawedzi - liczymy tylko brzegi,
-    a srodek powielamy (duze obrazki generuja sie wtedy w milisekundach)."""
+    a srodek powielamy (duze obrazki generuja sie wtedy w milisekundach).
+    mirror / flip: prawa strona / dol to odbicie lewej / gory - liczymy je raz."""
     m = margin
     cols = m is not None and 2 * m + 1 < w      # srodkowe kolumny takie same
     rows = m is not None and 2 * m + 1 < h      # srodkowe wiersze takie same
@@ -144,13 +145,16 @@ def image(w, h, layers, margin=None):
     def row(y):
         if not cols:
             return b"".join(_pixel(layers, x, y) for x in range(w))
-        return (b"".join(_pixel(layers, x, y) for x in range(m))
-                + _pixel(layers, m, y) * (w - 2 * m)
-                + b"".join(_pixel(layers, x, y) for x in range(w - m, w)))
+        left = [_pixel(layers, x, y) for x in range(m)]
+        right = left[::-1] if mirror else [_pixel(layers, x, y) for x in range(w - m, w)]
+        return b"".join(left) + _pixel(layers, m, y) * (w - 2 * m) + b"".join(right)
 
     if rows:
-        px = b"".join([row(y) for y in range(m)] + [row(m)] * (h - 2 * m)
-                      + [row(y) for y in range(h - m, h)])
+        top = [row(y) for y in range(m)]
+        px = b"".join(top + [row(m)] * (h - 2 * m) + (top[::-1] if flip else [row(y) for y in range(h - m, h)]))
+    elif flip:
+        top = [row(y) for y in range((h + 1) // 2)]
+        px = b"".join(top + top[:h // 2][::-1])
     else:
         px = b"".join(row(y) for y in range(h))
     img = tk.PhotoImage(data=base64.b64encode(_png(w, h, px)), format="png")
@@ -169,22 +173,63 @@ def rounded(w, h, r, fill, alpha=1.0, border=None, shadow=0, pad=0):
                        fill, alpha, 0))
     else:
         layers.append((lambda x, y: _sdf_box(x, y, x0, y0, x1, y1, r), fill, alpha, 0))
-    return image(w, h, layers, margin=r + pad + 3)
+    return image(w, h, layers, margin=r + pad + 3, mirror=True, flip=not shadow)
 
 
-def switch(on):
-    w, h = 44, 26
+def switch(on, k=1.0):
+    w, h, r = round(40 * k), round(24 * k), 12 * k
     track = GREEN if on else tone("#dcdce2" if IS_DARK else "#e3e3e8")
-    kx = w - 13 if on else 13
-    return image(w + 7, h, [            # 7 px odstepu od podpisu
-        (lambda x, y: _sdf_box(x, y, 1, 1, w - 1, h - 1, 12), track, 1.0, 0),
-        (lambda x, y: math.hypot(x - kx, y - 13.8) - 10.5, "#000000", 0.18, 3),
-        (lambda x, y: math.hypot(x - kx, y - 13) - 10.5, "#ffffff", 1.0, 0),
+    kx = w - r if on else r
+    return image(w + round(7 * k), h, [            # odstep od podpisu
+        (lambda x, y: _sdf_box(x, y, 1, 1, w - 1, h - 1, r - 1), track, 1.0, 0),
+        (lambda x, y: math.hypot(x - kx, y - r - 0.8 * k) - r * 0.8, "#000000", 0.18, 3),
+        (lambda x, y: math.hypot(x - kx, y - r) - r * 0.8, "#ffffff", 1.0, 0),
     ])
+
+
+def stroke(w, h, pts, color, width):
+    """Lamana o okraglych koncach (strzalki, ptaszek) na przezroczystym tle."""
+    def sdf(x, y):
+        best = 1e9
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+            best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
+        return best - width / 2
+    return [(sdf, color, 1.0, 0)]
+
+
+def chevron(k, way, color, w=12, h=12, size=3.6):
+    """Strzalka "v" (down), "^" (up) albo ">" (right) w obrazku w x h (przed skalowaniem)."""
+    w, h, s = round(w * k), round(h * k), size * k
+    cx, cy = w / 2, h / 2
+    pts = {"down": [(-s, -s / 2), (0, s / 2), (s, -s / 2)], "up": [(-s, s / 2), (0, -s / 2), (s, s / 2)],
+           "right": [(-s / 2, -s), (s / 2, 0), (-s / 2, s)]}[way]
+    return image(w, h, stroke(w, h, [(cx + x, cy + y) for x, y in pts], color, 1.7 * k))
+
+
+_marks: dict = {}
+
+
+def mark(color, on, k=1.0):
+    """Kwadracik w kolorze kierowcy: pelny z ptaszkiem = na wykresie, sam obrys = ukryty."""
+    if (color, on) not in _marks:
+        n = round(16 * k)
+        layers = [(lambda x, y: _sdf_box(x, y, 0.5, 0.5, n - 0.5, n - 0.5, 4.5 * k), color, 1.0, 0)]
+        if on:
+            layers += stroke(n, n, [(n * a, n * b) for a, b in ((0.27, 0.52), (0.44, 0.69), (0.74, 0.34))],
+                             "#ffffff", 1.8 * k)
+        else:
+            t = 1.6 * k
+            layers.append((lambda x, y: _sdf_box(x, y, 0.5 + t, 0.5 + t, n - 0.5 - t, n - 0.5 - t, 4.5 * k - t),
+                           CARD, 1.0, 0))
+        _marks[color, on] = image(n, n, layers)
+    return _marks[color, on]
 
 
 def _button(style, name, fill, fg, font, padding, r=12, h=26):
     W = 320   # ttk kafelkuje srodek obrazka - szeroki obrazek = malo kafelkow = szybko
+    h0, h = h, 3 * h            # ttk powiela srodek: wysoki obrazek = bez widocznych szwow
     imgs = {
         "": rounded(W, h, r, fill),
         "active": rounded(W, h, r, shade(fill, 0.08 if IS_DARK else -0.07 if fill != FILL else -0.05)),
@@ -194,7 +239,7 @@ def _button(style, name, fill, fg, font, padding, r=12, h=26):
     el = f"{name}.ios"
     style.element_create(el, "image", imgs[""], ("disabled", imgs["disabled"]),
                          ("pressed", imgs["pressed"]), ("active", imgs["active"]),
-                         border=r, padding=0, width=2 * r + 4, height=h, sticky="nsew")
+                         border=r, padding=0, width=2 * r + 4, height=h0, sticky="nsew")
     style.layout(name, [(el, {"sticky": "nswe", "children": [
         ("Button.padding", {"sticky": "nswe", "children": [
             ("Button.label", {"sticky": "nswe"})]})]})])
@@ -202,9 +247,36 @@ def _button(style, name, fill, fg, font, padding, r=12, h=26):
     style.map(name, background=[("disabled", BG)], foreground=[("disabled", shade(fg, -0.4 if IS_DARK else 0.45) if fg != "#ffffff" else "#ffffff")])
 
 
+def _on_card(w):
+    try:
+        p = w.nametowidget(w.winfo_parent())
+        bg = p.cget("background") if not isinstance(p, ttk.Widget) else (
+            CARD if str(p.cget("style")) in ("Card.TFrame", "White.TFrame") else BG)
+    except (KeyError, tk.TclError):
+        return False
+    return str(bg) == CARD
+
+
+def _shown(e):
+    """Widget pojawia sie na ekranie: rogi przycisku i pola maja kolor tego, na czym leza."""
+    w = e.widget
+    if not isinstance(w, tk.Misc):
+        return
+    if w.winfo_class() == "Treeview":       # naglowek nad swoja kolumna, a nie zawsze na srodku
+        for c in ("#0", *w["columns"]):
+            w.heading(c, anchor=str(w.column(c, "anchor")))
+        return
+    name = str(w.cget("style")) or w.winfo_class()
+    if not name.startswith("Card.") and _on_card(w):
+        w.configure(style="Card." + name)
+
+
 def apply(root, font):
     """Ustawia caly motyw. `font` = rodzina czcionki."""
     style = ttk.Style(root)
+    k = scale(root)
+    for cls in ("TButton", "TCombobox", "TEntry", "TSpinbox", "Treeview"):
+        root.bind_class(cls, "<Map>", _shown, add="+")
     try:
         style.theme_use("clam")
     except tk.TclError:
@@ -248,6 +320,10 @@ def apply(root, font):
     _button(style, "Accent.TButton", ON, "#ffffff", semi, (18, 7))
     _button(style, "Rec.TButton", RED, "#ffffff", (font, 11, "bold"), (22, 10), r=14, h=30)
     _button(style, "Stop.TButton", DARK, "#ffffff", (font, 11, "bold"), (22, 10), r=14, h=30)
+    for name in ("TButton", "Accent.TButton", "Rec.TButton", "Stop.TButton", "Link.TButton", "TCombobox", "TEntry",
+                 "TSpinbox"):
+        style.configure("Card." + name, background=CARD)
+        style.map("Card." + name, background=[("disabled", CARD)])
     link = rounded(240, 26, 10, FILL)
     clear = rounded(240, 26, 10, BG, alpha=0.0)
     style.element_create("Link.ios", "image", clear, ("active", link), border=10, padding=0, width=24, height=26,
@@ -257,7 +333,7 @@ def apply(root, font):
     style.configure("Link.TButton", foreground=ACCENT, padding=(8, 3), font=base)
 
     # przelacznik zamiast checkboxa
-    off, on = switch(False), switch(True)
+    off, on = switch(False, k), switch(True, k)
     style.element_create("Switch.ios", "image", off, ("selected", on),
                          ("disabled", off), padding=(0, 0, 8, 0), sticky="w")
     for name in ("TCheckbutton", "Card.TCheckbutton"):
@@ -265,8 +341,16 @@ def apply(root, font):
             ("Switch.ios", {"side": "left", "sticky": ""}),
             ("Checkbutton.focus", {"side": "left", "sticky": "w", "children": [
                 ("Checkbutton.label", {"sticky": "w"})]})]})])
-        style.configure(name, padding=(0, 2), indicatormargin=0)
+        style.configure(name, padding=(0, 2, 6, 2), indicatormargin=0)
     style.configure("TCheckbutton", background=BG)
+    # suwak odtwarzania
+    n = round(18 * k)
+    knob = [(lambda x, y: math.hypot(x - n / 2, y - n / 2 - 0.6) - n * 0.42, "#000000", 0.25, 2),
+            (lambda x, y: math.hypot(x - n / 2, y - n / 2) - n * 0.4, ACCENT, 1.0, 0)]
+    style.element_create("Line.trough", "image", rounded(60, 6, 3, FILL), border=3, sticky="ew", padding=0)
+    style.element_create("Knob.slider", "image", image(n, n, knob), sticky="")
+    style.layout("Horizontal.TScale", [("Line.trough", {"sticky": "nswe", "children": [
+        ("Knob.slider", {"side": "left", "sticky": ""})]})])
     style.configure("Card.TCheckbutton", background=CARD)
     style.map("TCheckbutton", background=[("active", BG)])
     style.map("Card.TCheckbutton", background=[("active", CARD)])
@@ -279,33 +363,33 @@ def apply(root, font):
     style.layout("TEntry", [("Field.ios", {"sticky": "nswe", "children": [
         ("Entry.padding", {"sticky": "nswe", "children": [("Entry.textarea", {"sticky": "nswe"})]})]})])
     style.configure("TEntry", padding=(10, 5), foreground=TEXT, insertcolor=ACCENT)
+    style.element_create("Chev.downarrow", "image", chevron(k, "down", ACCENT, 24, 14, 4), sticky="")
     style.element_create("Combo.ios", "image", field, ("focus", field), border=9, padding=0, width=22, height=24,
                          sticky="nsew")
     style.layout("TCombobox", [("Combo.ios", {"sticky": "nswe", "children": [
-        ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
+        ("Chev.downarrow", {"side": "right", "sticky": ""}),
         ("Combobox.padding", {"expand": "1", "sticky": "nswe", "children": [
             ("Combobox.textarea", {"sticky": "nswe"})]})]})])
-    arrow = shade(FILL, 0.08 if IS_DARK else 0.3)
-    style.configure("TCombobox", padding=(10, 4, 4, 4), arrowcolor=ACCENT, arrowsize=11,
-                    background=arrow, bordercolor=arrow,
-                    lightcolor=arrow, darkcolor=arrow,
-                    fieldbackground=FILL, foreground=TEXT)
+    style.configure("TCombobox", padding=(10, 5, 2, 5), background=BG, fieldbackground=FILL, foreground=TEXT)
     style.map("TCombobox", fieldbackground=[("readonly", FILL)],
               selectbackground=[("readonly", "focus", FILL), ("readonly", FILL)],
               selectforeground=[("readonly", "focus", TEXT), ("readonly", TEXT)],
-              foreground=[("disabled", MUTED), ("readonly", TEXT)],
-              background=[("active", arrow), ("pressed", arrow)],
-              bordercolor=[("focus", arrow)], lightcolor=[("focus", arrow)],
-              darkcolor=[("focus", arrow)], arrowcolor=[("disabled", MUTED)])
+              foreground=[("disabled", MUTED), ("readonly", TEXT)])
 
-    style.configure("TSpinbox", fieldbackground=FILL, foreground=TEXT, arrowcolor=ACCENT, background=arrow,
-                    insertcolor=ACCENT, bordercolor=FILL, lightcolor=FILL, darkcolor=FILL, padding=(6, 3))
-    style.map("TSpinbox", fieldbackground=[("disabled", BG)], foreground=[("disabled", MUTED)])
+    # nazwy musza konczyc sie na uparrow / downarrow: po nich Tk rozpoznaje klikniecie
+    style.element_create("Spin.uparrow", "image", chevron(k, "up", ACCENT, 22, 12, 3.2), sticky="s")
+    style.element_create("Spin.downarrow", "image", chevron(k, "down", ACCENT, 22, 12, 3.2), sticky="n")
+    style.layout("TSpinbox", [("Field.ios", {"sticky": "nswe", "children": [
+        ("null", {"side": "right", "sticky": "", "children": [
+            ("Spin.uparrow", {"side": "top", "sticky": "e"}), ("Spin.downarrow", {"side": "bottom", "sticky": "e"})]}),
+        ("Spinbox.padding", {"sticky": "nswe", "children": [("Spinbox.textarea", {"sticky": "nswe"})]})]})])
+    style.configure("TSpinbox", foreground=TEXT, insertcolor=ACCENT, padding=(10, 5, 2, 5))
+    style.map("TSpinbox", foreground=[("disabled", MUTED)])
 
     # zakladki = segmenty (wybrana: biala kapsula z cieniem)
-    seg_on = rounded(320, 28, 12, CARD, shadow=0.12, pad=2)
-    seg_hover = rounded(320, 28, 12, tone("#e5e5ea"), pad=2)
-    seg_off = rounded(320, 28, 12, BG, alpha=0.0, pad=2)
+    seg_on = rounded(320, 60, 12, CARD, shadow=0.12, pad=2)
+    seg_hover = rounded(320, 60, 12, tone("#e5e5ea"), pad=2)
+    seg_off = rounded(320, 60, 12, BG, alpha=0.0, pad=2)
     style.element_create("Seg.ios", "image", seg_off, ("selected", seg_on),
                          ("active", seg_hover), border=14, padding=0, width=30, height=28,
                          sticky="nsew")
@@ -331,9 +415,16 @@ def apply(root, font):
                   background=[("active", BG)])
 
     # listy (Treeview)
-    style.configure("Treeview", rowheight=round(30 * scale(root)), font=base, background=CARD, fieldbackground=CARD,
+    style.configure("Treeview", indent=round(6 * k), rowheight=round(30 * scale(root)), font=base, background=CARD, fieldbackground=CARD,
                     foreground=TEXT, borderwidth=0, relief="flat")
     style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+    # strzalka grupy: user1 = rozwinieta, user2 = wiersz bez podrzednych
+    style.element_create("Chev.indicator", "image", chevron(k, "right", MUTED, 18, 14),
+                         ("user2", chevron(k, "down", CARD, 1, 1, 0.1)), ("user1", chevron(k, "down", MUTED, 18, 14)),
+                         sticky="w")
+    style.layout("Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+        ("Chev.indicator", {"side": "left", "sticky": ""}), ("Treeitem.image", {"side": "left", "sticky": ""}),
+        ("Treeitem.text", {"side": "left", "sticky": ""})]})])
     style.configure("Treeview.Heading", font=(font, 9, "bold"), background=CARD,
                     foreground=MUTED, relief="flat", borderwidth=0, padding=(6, 6),
                     lightcolor=CARD, darkcolor=CARD, bordercolor=LINE)
@@ -344,14 +435,15 @@ def apply(root, font):
     # cienkie paski przewijania z zaokraglonym suwakiem
     thumb = rounded(10, 400, 4, tone("#c7c7cc"), pad=1)
     thumb_a = rounded(10, 400, 4, tone("#aeaeb2"), pad=1)
-    style.element_create("VThumb.ios", "image", thumb, ("active", thumb_a), ("pressed", thumb_a),
+    none = rounded(10, 40, 4, CARD, alpha=0.0, pad=1)
+    style.element_create("VThumb.ios", "image", thumb, ("disabled", none), ("active", thumb_a), ("pressed", thumb_a),
                          border=5, width=10, height=30, sticky="nsew")
     style.layout("Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
         ("VThumb.ios", {"expand": "1", "sticky": "nswe"})]})])
     style.configure("Vertical.TScrollbar", troughcolor=CARD, background=CARD, bordercolor=CARD,
                     lightcolor=CARD, darkcolor=CARD, arrowsize=10, width=10)
     hthumb = rounded(400, 10, 4, tone("#c7c7cc"), pad=1)
-    style.element_create("HThumb.ios", "image", hthumb, border=5, width=30, height=10, sticky="nsew")
+    style.element_create("HThumb.ios", "image", hthumb, ("disabled", rounded(40, 10, 4, CARD, alpha=0.0, pad=1)), border=5, width=30, height=10, sticky="nsew")
     style.layout("Horizontal.TScrollbar", [("Horizontal.Scrollbar.trough", {"sticky": "ew", "children": [
         ("HThumb.ios", {"expand": "1", "sticky": "nswe"})]})])
     style.configure("Horizontal.TScrollbar", troughcolor=CARD, bordercolor=CARD,
@@ -365,7 +457,7 @@ def apply(root, font):
 
     # "pigulki" statusu w naglowku
     for name, col in (("Ok", GREEN), ("Rec", RED), ("Warn", ORANGE)):
-        img = rounded(240, 22, 11, shade(col, -0.72 if IS_DARK else 0.82))
+        img = rounded(240, 48, 11, shade(col, -0.72 if IS_DARK else 0.82))
         style.element_create(f"Pill{name}.ios", "image", img, border=11, padding=0, width=26, height=22,
                              sticky="nsew")
         style.layout(f"Pill{name}.TLabel", [(f"Pill{name}.ios", {"sticky": "nswe", "children": [

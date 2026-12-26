@@ -160,6 +160,14 @@ def library(max_age: float = 30.0) -> list[dict]:
     return out
 
 
+def preload(entries: list[dict]) -> None:
+    """Wynik library() policzony w innym procesie."""
+    global _lib_list
+    import time
+    _lib_cache.update((e["path"], e) for e in entries)
+    _lib_list = (time.time(), entries)
+
+
 def identify(parsed: dict) -> tuple[str, int, str]:
     """(nazwa najblizszego zapisanego setupu, liczba roznic, folder toru); ("", -1, "")."""
     best = ("", -1, "")

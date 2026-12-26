@@ -15,6 +15,7 @@ from tkinter import ttk
 import lmu_laps
 import lmu_technique
 import lmu_theme
+import lmu_work
 from lmu_view import FONT, MapView, fmt_lap, short
 
 BG, CARD, TEXT, MUTED = lmu_theme.BG, lmu_theme.CARD, lmu_theme.TEXT, lmu_theme.MUTED
@@ -24,7 +25,7 @@ GOOD, MID, BAD = tone("#c9efd3"), CARD, tone("#ffb3ad")
 TYRE_COL = (tone("#007aff"), tone("#ff3b30"), tone("#28b14c"), tone("#af52de"))
 KINDS = {"out": "out lap", "in": "in lap", "in/out": "in + out", "fly": "timed"}
 VIEWS = ("stint & tyres", "corner consistency", "driving technique")
-STINT_COLS = {"stint": ("Stint", 48), "lap": ("Lap", 44), "kind": ("Type", 70), "time": ("Time", 82),
+STINT_COLS = {"stint": ("Stint", 48), "lap": ("Lap", 44), "kind": ("Type", 84), "time": ("Time", 82),
               "gap": ("Gap to best", 84), "fuel": ("Fuel [L]", 62), "ve": ("Energy [%]", 74),
               "left": ("Tread left FL FR RL RR [%]", 176), "wear": ("Worst wear [%]", 96),
               "temp": ("Tyre temp FL FR RL RR [°C]", 172), "track": ("Track [°C]", 72), "wet": ("Wet [%]", 58)}
@@ -64,15 +65,17 @@ class LapsTab:
         self.info = tk.Label(f, background=BG, foreground=MUTED, anchor="w", justify="left", font=(FONT, 9))
         self.info.pack(fill="x", pady=(0, 6))
         self.cards = ttk.Frame(f)
-        self.chart = tk.Canvas(f, height=170, background=CARD, highlightthickness=0)
+        self.chart_box = app._card(f, padding=(8, 6))
+        self.chart = tk.Canvas(self.chart_box, height=160, background=CARD, highlightthickness=0)
+        self.chart.pack(fill="x")
         self.chart.bind("<Configure>", lambda e: self._draw_chart())
-        self.table = ttk.Frame(f)
+        self.table = app._card(f, padding=(8, 6))
         self.tree = ttk.Treeview(self.table, show="headings", selectmode="browse")
         self.tree.tag_configure("skip", foreground=MUTED)
         self.tree.tag_configure("best", background=tone("#fff5d6"))
         self.tree.bind("<Double-1>", self._tech_double)
         self._scrolled(self.table, self.tree)
-        self.heat_box = ttk.Frame(f)
+        self.heat_box = app._card(f, padding=(8, 6))
         self.heat = tk.Canvas(self.heat_box, background=CARD, highlightthickness=0)
         self._scrolled(self.heat_box, self.heat)
         self.heat.bind("<Double-1>", self._heat_double)
@@ -112,7 +115,7 @@ class LapsTab:
         self.app.save_settings()
 
     def _layout(self, *widgets):
-        for w in (self.cards, self.chart, self.table, self.heat_box):
+        for w in (self.cards, self.chart_box, self.table, self.heat_box):
             w.pack_forget()
         for w in widgets:
             grow = w in (self.table, self.heat_box)
@@ -186,7 +189,7 @@ class LapsTab:
             try:
                 if tl <= 0:
                     raise ValueError("unknown track length")
-                data = lmu_laps.cached(path, self.app.laps_cache, tl, names, cuts, player)
+                data = lmu_work.call("lmu_laps", "cached", path, self.app.laps_cache, tl, names, cuts, player)
             except Exception as e:
                 data = {"error": f"{type(e).__name__}: {e}", "drivers": {}, "cuts": cuts}
             self.app.q.put(("laps_done", stem, data))
@@ -269,7 +272,7 @@ class LapsTab:
                 "  ".join(f"{x:.0f}" for x in t["temp"]) if t else "",
                 f"{l['track_temp']:.0f}" if l.get("track_temp") is not None else "",
                 f"{l['wet'] * 100:.0f}" if l.get("wet") is not None else ""))
-        self._layout(self.cards, self.chart, self.table)
+        self._layout(self.cards, self.chart_box, self.table)
         self._draw_chart()
 
     def _draw_chart(self):

@@ -129,9 +129,10 @@ def main(argv=None):
         print("No input files.")
         return 2
 
-    candidates, max_d, min_best = scan_laps(paths)
+    candidates, max_d, min_best, cars = scan_laps(paths)
     covered = {(c["track"], c["session"], c["car_id"], c["driver"]) for c in candidates}
-    candidates += scan_laps_by_number(paths, covered)
+    if cars - covered:
+        candidates += scan_laps_by_number(paths, covered)
     if not candidates:
         print("No laps found.")
         return 2

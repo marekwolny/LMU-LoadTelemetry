@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+from operator import itemgetter
 from pathlib import Path
 
 CLASS_NAMES = {"Hyper": "Hypercar", "HYPER": "Hypercar", "LMP2_ELMS": "LMP2 ELMS",
@@ -56,10 +57,20 @@ def scan(path: Path) -> list[dict]:
         if any(k not in ix for k in need):
             return []
         g = lambda row, k: row[ix[k]] if k in ix and ix[k] < len(row) else ""
+        i_drv, i_veh = ix["driver"], ix["vehicle"]
+        # te pola zmieniaja sie raz na okrazenie: wiersz z tymi samymi niczego nie wnosi
+        used = [ix[k] for k in ("lap", "is_player", "last_lap", "last_sector1", "last_sector2", "best_lap",
+                                "best_sector1", "best_sector2") if k in ix]
+        pick, seen = itemgetter(i_drv, *used), {}
         for row in r:
             if len(row) < len(head) - 2:
                 continue
-            key = (row[ix["driver"]], row[ix["vehicle"]])
+            key = (row[i_drv], row[i_veh])
+            if len(row) == len(head):
+                now = pick(row)
+                if seen.get(key) == now:
+                    continue
+                seen[key] = now
             e = best.get(key)
             if e is None:
                 e = best[key] = dict(driver=key[0], vehicle=key[1], cls=g(row, "car_class"),

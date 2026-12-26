@@ -35,10 +35,16 @@ def scan(path: Path, player: str | None) -> dict:
         if any(k not in ix for k in need):
             return {"laps": [], "stints": []}
         g = lambda row, k: row[ix[k]] if k in ix and ix[k] < len(row) else ""
+        i_drv, mine = ix["driver"], {}
         for row in r:
-            d = row[ix["driver"]].lower().split("#")[0].strip()
-            if pl and d != pl:
+            if len(row) <= i_drv:                   # wiersz uciety przy przerwanym nagrywaniu
                 continue
+            if pl:
+                d = row[i_drv]
+                if d not in mine:
+                    mine[d] = d.lower().split("#")[0].strip() == pl
+                if not mine[d]:
+                    continue
             if not pl and g(row, "is_player") not in ("1", "True", "true"):
                 continue
             rows.append((int(float(g(row, "lap") or 0)), _f(g(row, "session_et")),

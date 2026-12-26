@@ -47,7 +47,8 @@ import lmu_strategy_ui
 import lmu_theme
 import lmu_update_ui
 import lmu_vr_ui
-from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
+import lmu_work
+from lmu_view import FONT as FONT_UI, Analysis, ChartView, Legend, MapView
 
 BASE = lmu_paths.DATA          # nagrania, analizy i ustawienia
 RECORDS = BASE / "records"
@@ -94,17 +95,18 @@ C_GROUP = tone("#f7f7fa")
 FONT = FONT_UI
 
 
-def meta_for(csv_path: Path) -> dict:
-    mp = csv_path.with_name(csv_path.name[:-7] + ".metadata.json")
-    try:
-        return json.loads(mp.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+_json_seen: dict = {}
 
 
-def read_json(path: Path) -> dict:
+def read_json(path: Path, known=None) -> dict:
+    """Plik JSON ({} gdy go nie ma); niezmieniony od ostatniego razu nie jest czytany ponownie."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        st = known or os.stat(path)
+        stamp, key = (st.st_mtime_ns, st.st_size), str(path)
+        hit = _json_seen.get(key)
+        if hit is None or hit[0] != stamp:
+            hit = _json_seen[key] = stamp, json.loads(path.read_text(encoding="utf-8"))
+        return hit[1]
     except Exception:
         return {}
 
@@ -191,9 +193,16 @@ class LmuApp:
         self.updates = lmu_update_ui.Updates(self, self.header, self.foot)
         self.root.after(100, self._poll_queue)
         # indeks zapisanych setupow (1000+ plikow) budujemy w tle, zeby zakladka Setup byla od razu
-        threading.Thread(target=lmu_setup.library, daemon=True).start()
+        threading.Thread(target=self._setup_library, daemon=True).start()
         self.root.after(1000, self._tick)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    @staticmethod
+    def _setup_library():
+        try:
+            lmu_setup.preload(lmu_work.call("lmu_setup", "library"))
+        except Exception:
+            pass                        # zakladka Setup wczyta pliki sama
 
     def restart_with(self, key, value):
         """Zmiana motywu albo jezyka: zapisuje wybor i otwiera okno od nowa w tym samym miejscu."""
@@ -212,6 +221,7 @@ class LmuApp:
             return
         self.voice.stop()
         self.vr.stop()
+        lmu_work.stop()
         self.root.destroy()
 
     def remember_place(self):
@@ -252,22 +262,22 @@ class LmuApp:
         header = self.header = tk.Frame(self.root, background=C_BG)
         header.pack(fill="x")
         tk.Label(header, text="LMU Telemetry", background=C_BG, foreground=C_TEXT,
-                 font=(FONT, 22, "bold")).pack(side="left", padx=(18, 12), pady=(12, 2))
+                 font=(FONT, 17, "bold")).pack(side="left", padx=(18, 12), pady=(8, 0))
         self.pill = ttk.Label(header, text="● Ready", style="PillOk.TLabel")
-        self.pill.pack(side="right", padx=18, pady=(12, 0))
+        self.pill.pack(side="right", padx=18, pady=(8, 0))
         ttk.Button(header, text="Recordings folder",
-                   command=lambda: self._open_path(RECORDS)).pack(side="right", pady=(12, 0))
+                   command=lambda: self._open_path(RECORDS)).pack(side="right", pady=(8, 0))
         self.btn_probe = ttk.Button(header, text="Test connection", command=self.run_probe)
-        self.btn_probe.pack(side="right", padx=(0, 8), pady=(12, 0))
+        self.btn_probe.pack(side="right", padx=(0, 8), pady=(8, 0))
         dark = lmu_theme.IS_DARK
         for text, key, value in (("Light theme" if dark else "Dark theme", "theme", "light" if dark else "dark"),
                                  ("English", "lang", "en") if lmu_i18n.LANG == "pl" else ("Polski", "lang", "pl")):
             ttk.Button(header, text=text, style="Link.TButton",
                        command=lambda k=key, v=value: self.restart_with(k, v)).pack(
-                side="right", padx=(0, 8), pady=(12, 0))
+                side="right", padx=(0, 8), pady=(8, 0))
         # na koncu: w waskim oknie obcinany jest ten opis, a nie przyciski
         tk.Label(header, text="recording · analysis · rival comparison — offline",
-                 anchor="w", background=C_BG, foreground=C_MUTED, font=(FONT, 10)).pack(side="left", pady=(14, 0))
+                 anchor="w", background=C_BG, foreground=C_MUTED, font=(FONT, 10)).pack(side="left", pady=(12, 0))
         self.header_line = tk.Frame(self.root, height=0, background=C_BG)
         self.header_line.pack(fill="x")
 
@@ -299,13 +309,13 @@ class LmuApp:
             self.toggle_log(save=False)
 
         # --- pasek nagrywania
-        recwrap = self.recwrap = ttk.Frame(self.root, padding=(14, 10, 14, 0))
+        recwrap = self.recwrap = ttk.Frame(self.root, padding=(14, 6, 14, 0))
         recwrap.pack(fill="x")
         self._build_rec_bar(recwrap)
 
         # --- biblioteka | podglad
         body = self.body = ttk.PanedWindow(self.root, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=14, pady=10)
+        body.pack(fill="both", expand=True, padx=14, pady=(6, 4))
         left = self.left_pane = ttk.Frame(body)
         right = ttk.Frame(body)
         body.add(left, weight=1)
@@ -323,7 +333,7 @@ class LmuApp:
             return
         self.root.update_idletasks()
         w = self.body.winfo_width()
-        want = self._sash if isinstance(self._sash, int) else round(410 * self.scale)
+        want = self._sash if isinstance(self._sash, int) else round(430 * self.scale)
         self.body.sashpos(0, max(round(200 * self.scale), min(want, round(w * 0.31))))
 
     def _keep_sash(self):
@@ -332,6 +342,16 @@ class LmuApp:
             if pos != self._sash:
                 self._sash = pos
                 self.save_settings()
+
+    def _fit_height(self, e):
+        """Niskie okno: szczegoly sesji ustepuja miejsca wykresom i tabelom."""
+        if e.widget is not self.root:
+            return
+        low = e.height < 780 * self.scale
+        if low and self.v_sub.winfo_manager():
+            self.v_sub.pack_forget()
+        elif not low and not self.v_sub.winfo_manager():
+            self.v_sub.pack(fill="x", before=self.acts)
 
     def _fit_layout(self):
         """Paski, opisy, tabele i zakladki dopasowane do szerokosci okna i skalowania Windows."""
@@ -358,14 +378,14 @@ class LmuApp:
 
     # ================================================================ pasek nagrywania
     def _build_rec_bar(self, parent):
-        card = self._card(parent, padding=(12, 10))
+        card = self._card(parent, padding=(12, 8))
         card.pack(fill="x")
         card.columnconfigure(2, weight=1)
         self.btn_rec = ttk.Button(card, text="●  Record", style="Rec.TButton",
                                   command=self.toggle_recording)
         self.btn_rec.grid(row=0, column=0, rowspan=2, sticky="w")
         self.rec_timer = tk.Label(card, text="0:00:00", background=C_CARD, foreground=C_MUTED,
-                                  font=("Consolas", 20, "bold"))
+                                  font=("Consolas", 18, "bold"))
         self.rec_timer.grid(row=0, column=1, rowspan=2, padx=(16, 16))
         self.rec_state = tk.Label(card, text="Not recording", background=C_CARD,
                                   foreground=C_TEXT, font=(FONT, 11, "bold"), anchor="w")
@@ -409,14 +429,15 @@ class LmuApp:
         ent = ttk.Entry(bar, textvariable=self.search_var)
         ent.pack(side="left", fill="x", expand=True)
         self._placeholder(ent, lmu_i18n.tr("Search track or driver…"))
-        self.search_var.trace_add("write", lambda *a: self._fill_library())
+        self._search_job = None
+        self.search_var.trace_add("write", lambda *a: self._search_soon())
         self.sess_filter = tk.StringVar(value="all")
         cb = ttk.Combobox(bar, textvariable=self.sess_filter, width=10, state="readonly",
                           values=["all", "practice", "quali", "race", "warmup", "testday"])
         cb.pack(side="left", padx=(6, 0))
         cb.bind("<<ComboboxSelected>>", lambda e: self._fill_library())
 
-        box = ttk.Frame(f)
+        box = self._card(f, padding=(8, 6))
         box.pack(fill="both", expand=True)
         self.lib = ttk.Treeview(box, columns=("best", "mine", "rep"), show="tree headings",
                                 selectmode="browse")
@@ -435,7 +456,7 @@ class LmuApp:
         self.lib.configure(yscrollcommand=sb.set)
         self.lib.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.lib.bind("<<TreeviewSelect>>", lambda e: self._on_lib_select())
+        self.lib.bind("<<TreeviewSelect>>", lambda e: self._on_lib_select(from_click=True))
         self.lib.bind("<Double-1>", lambda e: self._lib_double())
         self.lib.bind("<Return>", lambda e: self._lib_double())
         self.lib.bind("<Button-3>", self._lib_menu)
@@ -489,11 +510,19 @@ class LmuApp:
 
     # ================================================================ podglad
     def _build_viewer(self, f):
-        top = self.v_top = self._card(f, padding=(14, 10))
+        top = self.v_top = self._card(f, padding=(14, 8))
         top.pack(fill="x")
-        self.v_title = tk.Label(top, text="Pick a session or a track from the list", background=C_CARD,
+        head = ttk.Frame(top, style="White.TFrame")
+        head.pack(fill="x")
+        self.cls_mode = tk.StringVar(value=self._opt("cls_mode", "my class", ("my class", "all classes")))
+        cb = ttk.Combobox(head, textvariable=self.cls_mode, width=14, state="readonly",
+                          values=["my class", "all classes"])
+        cb.pack(side="right")
+        cb.bind("<<ComboboxSelected>>", lambda e: self.save_settings())
+        ttk.Label(head, text="Analysis compares:", style="WMuted.TLabel").pack(side="right", padx=(12, 6))
+        self.v_title = tk.Label(head, text="Pick a session or a track from the list", background=C_CARD,
                                 foreground=C_TEXT, font=(FONT, 14, "bold"), anchor="w")
-        self.v_title.pack(fill="x")
+        self.v_title.pack(side="left", fill="x", expand=True)
         self.v_sub = tk.Label(top, text="", background=C_CARD, foreground=C_MUTED, anchor="w",
                               font=(FONT, 9), justify="left")
         self.v_sub.pack(fill="x")
@@ -541,13 +570,6 @@ class LmuApp:
         self.btn_dir = ttk.Button(acts, text="Folder", command=self.open_result_dir,
                                   state="disabled")
         self.btn_dir.pack(side="left", padx=(8, 0))
-        self.cls_mode = tk.StringVar(value=self._opt("cls_mode", "my class", ("my class", "all classes")))
-        cb = ttk.Combobox(acts, textvariable=self.cls_mode, width=14, state="readonly",
-                          values=["my class", "all classes"])
-        cb.pack(side="right")
-        cb.bind("<<ComboboxSelected>>", lambda e: self.save_settings())
-        ttk.Label(acts, text="Analysis compares:", style="WMuted.TLabel").pack(side="right",
-                                                                              padx=(0, 6))
 
         body = self.v_body = ttk.Frame(f)
         body.pack(fill="both", expand=True, pady=(8, 0))
@@ -578,10 +600,13 @@ class LmuApp:
     def _build_tab_results(self):
         f = ttk.Frame(self.vnb, padding=8)
         self.vnb.add(f, text="  Results  ")
-        cols = ("show", "pos", "driver", "lap", "gap", "brake", "pickup", "rate", "vehicle")
-        self.board = ttk.Treeview(f, columns=cols, show="headings", selectmode="browse")
+        cols = ("pos", "driver", "lap", "gap", "brake", "pickup", "rate", "vehicle")
+        box = self._card(f, padding=(8, 6))
+        self.board = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse")
+        self.board.heading("#0", text="Chart")
+        self.board.column("#0", width=64, anchor="w", stretch=False)
         for c, (text, width, anchor) in {
-            "show": ("Chart", 64, "center"), "pos": ("#", 34, "center"),
+            "pos": ("#", 34, "center"),
             "driver": ("Driver", 230, "w"), "lap": ("Time", 90, "center"),
             "gap": ("Gap", 75, "center"), "brake": ("Δ braking", 100, "center"),
             "pickup": ("Δ throttle", 85, "center"), "rate": ("Data", 70, "center"),
@@ -590,14 +615,15 @@ class LmuApp:
             self.board.heading(c, text=text)
             self.board.column(c, width=width, anchor=anchor, stretch=c == "vehicle")
         self.board.tag_configure("me", background=C_ME)
-        sb = ttk.Scrollbar(f, orient="vertical", command=self.board.yview)
+        sb = ttk.Scrollbar(box, orient="vertical", command=self.board.yview)
         self.board.configure(yscrollcommand=sb.set)
         ttk.Label(f, style="Muted.TLabel", wraplength=900, justify="left",
-                  text="Click ☐/☑ in the “Chart” column to add/remove a driver from the charts "
+                  text="Click the square in the “Chart” column to add/remove a driver from the charts "
                        "and map. Double-click = go to the charts.  ★ = reference.  Δ braking / "
                        "Δ throttle: average in metres relative to the reference (negative = earlier). "
                        "“Data” = samples/s of the lap: at ~5 Hz differences < 10–15 m are approximate.").pack(
             side="bottom", fill="x", pady=(6, 0))
+        box.pack(fill="both", expand=True)
         self.board.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.board.bind("<Button-1>", self._board_click)
@@ -611,12 +637,12 @@ class LmuApp:
         cmp.pack(fill="x", pady=(0, 6))
         ttk.Label(cmp, text="Compare:", font=(FONT, 10, "bold")).pack(side="left")
         self.focus_var = tk.StringVar()
-        self.focus_combo = ttk.Combobox(cmp, textvariable=self.focus_var, width=24,
+        self.focus_combo = ttk.Combobox(cmp, textvariable=self.focus_var, width=20,
                                         state="readonly")
         self.focus_combo.pack(side="left", padx=(6, 6))
         ttk.Label(cmp, text="vs").pack(side="left")
         self.base_var = tk.StringVar()
-        self.base_combo = ttk.Combobox(cmp, textvariable=self.base_var, width=24,
+        self.base_combo = ttk.Combobox(cmp, textvariable=self.base_var, width=20,
                                        state="readonly")
         self.base_combo.pack(side="left", padx=(6, 6))
         ttk.Button(cmp, text="↔ swap", command=self._swap_compare).pack(side="left")
@@ -628,10 +654,10 @@ class LmuApp:
         bar = ttk.Frame(f)
         bar.pack(fill="x", pady=(0, 6))
         self.btn_full = ttk.Button(bar, text="⛶ Full screen", command=self.toggle_fullscreen)
-        self.btn_full.pack(side="right")
+        self.btn_full.pack(side="right", anchor="n")
         ttk.Button(bar, text="Whole track", command=lambda: self.chart.reset_zoom()).pack(
-            side="right", padx=(8, 8))
-        self.legend = tk.Frame(bar, background=C_BG)
+            side="right", anchor="n", padx=(8, 8))
+        self.legend = Legend(bar, on_click=self._toggle_driver)
         self.legend.pack(side="left", fill="x", expand=True)
         pane = ttk.PanedWindow(f, orient="horizontal")
         pane.pack(fill="both", expand=True)
@@ -639,6 +665,12 @@ class LmuApp:
         mbox = ttk.Frame(pane, style="Card.TFrame", padding=8)
         pane.add(cbox, weight=3)
         pane.add(mbox, weight=2)
+
+        def split(e):           # wykresy dostaja wieksza czesc takze w waskim oknie
+            if e.width > 300:
+                pane.unbind("<Configure>")
+                pane.after_idle(lambda: pane.sashpos(0, round(pane.winfo_width() * 0.62)))
+        pane.bind("<Configure>", split)
         self.chart = ChartView(cbox, on_hover=self._chart_hover, on_range=self._chart_range,
                                on_option=self.save_settings,
                                seg_mode=self.settings.get("seg_mode", "braking"),
@@ -655,7 +687,8 @@ class LmuApp:
         f = ttk.Frame(self.vnb, padding=8)
         self.vnb.add(f, text="  Braking zones  ")
         cols = ("start", "dstart", "end", "pickup", "dpickup", "vmin", "maxb")
-        self.brk = ttk.Treeview(f, columns=cols, show="tree headings")
+        box = self._card(f, padding=(8, 6))
+        self.brk = ttk.Treeview(box, columns=cols, show="tree headings")
         self.brk.heading("#0", text="Corner / driver")
         self.brk.column("#0", width=230)
         for c, (text, width) in {
@@ -668,12 +701,13 @@ class LmuApp:
         self.brk.tag_configure("corner", font=(FONT, 10, "bold"), background=C_GROUP)
         self.brk.tag_configure("me", background=C_ME)
         self.brk.tag_configure("miss", foreground=C_MUTED)
-        sb = ttk.Scrollbar(f, orient="vertical", command=self.brk.yview)
+        sb = ttk.Scrollbar(box, orient="vertical", command=self.brk.yview)
         self.brk.configure(yscrollcommand=sb.set)
         ttk.Label(f, style="Muted.TLabel",
                   text="Shows the drivers selected in Results.  Negative Δ = earlier than "
                        "the reference.  Double-click a corner = zoom to it on the chart.").pack(
             side="bottom", fill="x", pady=(6, 0))
+        box.pack(fill="both", expand=True)
         self.brk.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.brk.bind("<Double-1>", self._brk_double)
@@ -690,7 +724,7 @@ class LmuApp:
                                    command=self.copy_brief)
         self.btn_copy.pack(side="right")
         ttk.Button(bar, text="Save as…", command=self.save_brief).pack(side="right", padx=(0, 8))
-        box = ttk.Frame(f)
+        box = self._card(f, padding=(8, 6))
         box.pack(fill="both", expand=True)
         self.brief = tk.Text(box, wrap="word", font=("Consolas", 10), background=C_CARD,
                              foreground=C_TEXT, relief="flat", borderwidth=0, padx=14, pady=10,
@@ -719,7 +753,7 @@ class LmuApp:
                           values=["3 corners", "5 corners", "all"])
         cb.pack(side="left", padx=(6, 0))
         cb.bind("<<ComboboxSelected>>", lambda e: (self._fill_coach(), self.save_settings()))
-        box = self._card(f, padding=(4, 4))
+        box = self._card(f, padding=(8, 8))
         box.pack(fill="both", expand=True)
         self.co_text = tk.Text(box, wrap="word", background=C_CARD, foreground=C_TEXT,
                                relief="flat", borderwidth=0, highlightthickness=0, padx=18, pady=14,
@@ -1024,7 +1058,7 @@ class LmuApp:
         self.fu_info.pack(fill="x", pady=(0, 6))
         self.fu_stints = tk.Frame(right, background=C_BG)
         self.fu_stints.pack(fill="x", pady=(0, 6))
-        box = ttk.Frame(right)
+        box = self._card(right, padding=(8, 6))
         box.pack(fill="both", expand=True)
         cols = ("lap", "kind", "time", "fuel", "ve", "start")
         self.fu_tree = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse")
@@ -1077,7 +1111,7 @@ class LmuApp:
 
             def work(s=s, path=si["path"], pl=si.get("player")):
                 try:
-                    data = lmu_fuel.cached(path, pl, ANALYSIS / "_fuel")
+                    data = lmu_work.call("lmu_fuel", "cached", path, pl, ANALYSIS / "_fuel")
                 except Exception as e:
                     data = {"laps": [], "stints": [], "error": str(e)}
                 self.q.put(("fuel_done", s, data))
@@ -1335,7 +1369,7 @@ class LmuApp:
         self.hd_info.pack(fill="x", pady=(0, 6))
         self.hd_cards = ttk.Frame(f)
         self.hd_cards.pack(fill="x", pady=(0, 8))
-        box = ttk.Frame(f)
+        box = self._card(f, padding=(8, 6))
         box.pack(fill="both", expand=True)
         cols = ("bal", "dbal", "vmin", "lat", "front", "lltd", "outs", "rh", "time", "dtime", "hint")
         self.hd_tree = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse")
@@ -1366,7 +1400,7 @@ class LmuApp:
                        "compared one (Δ balance + = more understeer, Δ time + = slower). Average of the 3 "
                        "fastest laps. Double-click a corner = show on the charts. Chassis "
                        "data is only from your car and only in new recordings.").pack(
-            fill="x", pady=(6, 0))
+            side="bottom", fill="x", pady=(6, 0), before=box)
         self.hd_data = {}
         self.hd_loading = set()
         self.hd_cmps = {}
@@ -1398,7 +1432,7 @@ class LmuApp:
 
             def work():
                 try:
-                    data = lmu_handling.cached(path, tl, ANALYSIS / "_handling", names)
+                    data = lmu_work.call("lmu_handling", "cached", path, tl, ANALYSIS / "_handling", names)
                 except Exception as e:
                     data = {"error": f"{type(e).__name__}: {e}"}
                 self.q.put(("handling_done", stem, data))
@@ -1616,7 +1650,7 @@ class LmuApp:
         self.su_info = tk.Label(f, background=C_BG, foreground=C_MUTED, anchor="w",
                                 justify="left", font=(FONT, 9))
         self.su_info.pack(fill="x", pady=(0, 6))
-        box = ttk.Frame(f)
+        box = self._card(f, padding=(8, 6))
         box.pack(fill="both", expand=True)
         self.su_tree = ttk.Treeview(box, columns=("val", "cmp"), show="tree headings",
                                     selectmode="browse")
@@ -1838,7 +1872,7 @@ class LmuApp:
         self.cls_info.pack(side="left")
         self.cls_cards = ttk.Frame(f)
         self.cls_cards.pack(fill="x", pady=(0, 8))
-        box = ttk.Frame(f)
+        box = self._card(f, padding=(8, 6))
         box.pack(fill="both", expand=True)
         cols = ("pos", "driver", "car", "best", "gap", "pct", "d1", "d2", "d3", "s1", "s2", "s3",
                 "ideal", "laps", "sess")
@@ -1868,7 +1902,7 @@ class LmuApp:
                        "GT3…). On a track row: aggregated over all sessions on this track. "
                        "S1–S3 = sectors of the best lap, Ideal = sum of the best "
                        "sectors. Double-click a driver = compare with them on the charts (if they are "
-                       "in the analysis).").pack(fill="x", pady=(6, 0))
+                       "in the analysis).").pack(side="bottom", fill="x", pady=(6, 0), before=box)
         self.cls_data = {}
         self.cls_loading = set()
 
@@ -1893,7 +1927,7 @@ class LmuApp:
             out, players = [], set()
             for path, label, pl, stem, track in jobs:
                 try:
-                    rows = lmu_classes.best_laps(path, ANALYSIS / "_best")
+                    rows = lmu_work.call("lmu_classes", "best_laps", path, ANALYSIS / "_best")
                     # sektory wszystkich kierowcow z pliku wynikow LMU (tez dla starszych nagran)
                     rows = lmu_classes.enrich(rows, lmu_results.for_recording(stem, track))
                     out.append((label, rows))
@@ -2087,6 +2121,7 @@ class LmuApp:
         self.root.bind("<F9>", lambda e: self.toggle_recording())
         self.root.bind("<F5>", lambda e: self.refresh_library())
         self.root.bind("<Control-l>", lambda e: self.toggle_log())
+        self.root.bind("<Configure>", self._fit_height, add="+")
         self.root.bind("<F11>", lambda e: self.toggle_fullscreen())
         self.root.bind("<Escape>", lambda e: self.fullscreen and self.toggle_fullscreen())
         ttk.Style().layout("Full.TNotebook.Tab", [])
@@ -2115,7 +2150,7 @@ class LmuApp:
             self.header_line.pack(fill="x", side="top", after=self.header)
             self.recwrap.pack(fill="x", side="top", before=self.body)
             self.body.insert(0, self.left_pane, weight=1)
-            self.body.pack_configure(padx=14, pady=10)
+            self.body.pack_configure(padx=14, pady=(6, 4))
             self.v_top.pack(fill="x", before=self.v_body)
             self.v_body.pack_configure(pady=(8, 0))
             self.nav.pack(fill="x", before=self.vnb)
@@ -2222,13 +2257,15 @@ class LmuApp:
         self.tracks.clear()
         self.hidden_small = 0
         players = []
-        for p in RECORDS.glob("*.csv.gz"):
-            st = p.stat()
-            meta = meta_for(p)
+        with os.scandir(RECORDS) as it:         # Windows podaje rozmiar i date razem z lista plikow
+            files = {e.name: e for e in it}
+        for name, entry in files.items():
+            if not name.endswith(".csv.gz") or name.endswith(".chassis.csv.gz"):
+                continue                        # dane podwozia to nie osobna sesja
+            p, st, about = RECORDS / name, entry.stat(), files.get(name[:-7] + ".metadata.json")
+            meta = read_json(RECORDS / about.name, about.stat()) if about else {}
             if meta.get("player"):
                 players.append((st.st_mtime, meta["player"]))
-            if p.name.endswith(".chassis.csv.gz"):      # dane podwozia, nie osobna sesja
-                continue
             if st.st_size < MIN_RECORD_BYTES:
                 self.hidden_small += 1
                 continue
@@ -2303,7 +2340,14 @@ class LmuApp:
         self.lib.see(iid)
         self._on_lib_select()
 
+    def _search_soon(self):
+        """Lista odswieza sie po krotkiej przerwie w pisaniu, a nie po kazdej literze."""
+        if self._search_job:
+            self.root.after_cancel(self._search_job)
+        self._search_job = self.root.after(120, self._fill_library)
+
     def _fill_library(self):
+        self._search_job = None
         if not hasattr(self, "lib"):
             return
         sel = self.current
@@ -2332,7 +2376,7 @@ class LmuApp:
             for s in stems:
                 r = self.sessions[s]
                 tags = ["demo"] if r["demo"] else (["new"] if not r["summary"] else [])
-                label = f"{r['session']} · {r['dt']:%d.%m %H:%M} · {r['cars']} cars"
+                label = f"{r['session']} · {r['dt']:%d.%m %H:%M}"
                 if r["meta"].get("source") == "lmu_telemetry":
                     label = f"{r['session']} · {r['dt']:%d.%m %H:%M} · from game"
                 self.lib.insert(tid, "end", iid=s, text=label, tags=tags, values=(
@@ -2367,9 +2411,11 @@ class LmuApp:
         return self.sessions.get(iid)
 
     # ================================================================ biblioteka: akcje
-    def _on_lib_select(self):
+    def _on_lib_select(self, from_click=False):
         sel = self.lib.selection()
         iid = sel[0] if sel else None
+        if from_click and iid == self.current:      # to samo zaznaczenie zglasza tez kazde _select()
+            return
         changed = iid != self.current
         self.current = iid
         self._load_view(new_item=changed)
@@ -2514,18 +2560,19 @@ class LmuApp:
         me = self._player_for(info)
         for i, d in enumerate(a.summary.get("drivers") or [], 1):
             n = d.get("name", "?")
-            tag = f"c{i}"
-            self.board.tag_configure(tag, foreground=a.colors.get(n, C_TEXT))
             mine = same_driver(n, me)
             is_ref = n == a.reference
-            self.board.insert("", "end", iid=n, tags=[tag] + (["me"] if mine else []), values=(
-                "☑" if n in sel else "☐", i,
+            self.board.insert("", "end", iid=n, tags=["me"] if mine else [], image=self._mark(n, n in sel), values=(
+                i,
                 ("★ " if is_ref else "") + n + ("   (you)" if mine else ""),
                 fmt_lap(d.get("lap_time_s")), fmt_gap(d.get("gap_s")),
                 "ref." if is_ref else fmt_m(d.get("mean_brake_delta_m")),
                 "ref." if is_ref else fmt_m(d.get("mean_pickup_delta_m")),
                 f"{a.rate[n]:.0f} Hz" if n in a.rate else "",
                 d.get("vehicle", "")))
+
+    def _mark(self, name, on):
+        return lmu_theme.mark(self.view.colors.get(name, C_TEXT), on, self.scale)
 
     def _toggle_driver(self, name, force_on=False):
         info = self._info()
@@ -2539,12 +2586,12 @@ class LmuApp:
         else:
             sel.append(name)
         if self.board.exists(name):
-            self.board.set(name, "show", "☑" if name in sel else "☐")
+            self.board.item(name, image=self._mark(name, name in sel))
         self._refresh_charts(keep_zoom=True)
         self._fill_braking()
 
     def _board_click(self, e):
-        if self.board.identify_region(e.x, e.y) == "cell" and self.board.identify_column(e.x) == "#1":
+        if self.board.identify_region(e.x, e.y) in ("cell", "tree") and self.board.identify_column(e.x) == "#0":
             row = self.board.identify_row(e.y)
             if row:
                 self._toggle_driver(row)
@@ -2559,20 +2606,7 @@ class LmuApp:
     def _refresh_charts(self, keep_zoom=False):
         a = self.view
         sel = self._selected()
-        for c in self.legend.winfo_children():
-            c.destroy()
-        if a:
-            tk.Label(self.legend, text="Click = hide/show:", background=C_BG,
-                     foreground=C_MUTED, font=(FONT, 9)).grid(row=0, column=0, padx=(0, 6))
-            for i, n in enumerate(a.drivers):
-                on = n in sel
-                lab = tk.Label(self.legend, text=("■ " if on else "□ ") + short_name(n, 16),
-                               background=C_CARD if on else C_BG,
-                               foreground=a.colors[n] if on else tone("#aeaeb2"),
-                               font=(FONT, 9, "bold" if on else "normal"), padx=6, pady=2,
-                               cursor="hand2", relief="flat", borderwidth=0)
-                lab.grid(row=i // 5, column=1 + i % 5, sticky="w", padx=(0, 4), pady=1)
-                lab.bind("<Button-1>", lambda e, n=n: self._toggle_driver(n))
+        self.legend.show([(n, a.colors[n], n in sel) for n in a.drivers] if a else [])
         focus, base = self._compare_pair()
         names = a.drivers if a else []
         self.focus_combo["values"] = names
@@ -2615,7 +2649,7 @@ class LmuApp:
             if n and n not in sel:
                 sel.append(n)
                 if self.board.exists(n):
-                    self.board.set(n, "show", "☑")
+                    self.board.item(n, image=self._mark(n, True))
         self.save_settings()
         self._refresh_charts(keep_zoom=True)
         self._fill_braking()
@@ -3060,7 +3094,7 @@ class LmuApp:
         self.rec_started = time.time()
         self.rec_error = None
         self.last_saved = None
-        self.btn_rec.configure(text="■  Stop", style="Stop.TButton")
+        self.btn_rec.configure(text="■  Stop", style="Card.Stop.TButton")
         self.rec_timer.configure(text="0:00:00", foreground=C_REC)
         self.rec_state.configure(text="Connecting to LMU…", foreground=C_WARN)
         self.rec_hint.configure(text="Waiting for data from the game (you must be on track or in a replay).")
@@ -3139,7 +3173,7 @@ class LmuApp:
 
     def _rec_done(self, rc):
         self.rec_proc = None
-        self.btn_rec.configure(text="●  Record", style="Rec.TButton", state="normal")
+        self.btn_rec.configure(text="●  Record", style="Card.Rec.TButton", state="normal")
         self.rec_timer.configure(foreground=C_MUTED)
         self.btn_probe.configure(state="disabled" if self.busy else "normal")
         self.log(f"recording finished (rc={rc})")
@@ -3241,6 +3275,7 @@ class LmuApp:
         self.save_settings()
         self.voice.stop()
         self.vr.stop()
+        lmu_work.stop()                 # przed instalatorem aktualizacji: zaden proces nie trzyma plikow
         self.root.destroy()
         self.updates.on_exit()
 

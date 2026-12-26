@@ -63,7 +63,12 @@ def read_laps(path: Path, track_len: float):
             continue
         recs = []
         for row in rows:
-            rec = {k: _f(row[ix[k]]) if ix[k] < len(row) else None for k in keys}
+            try:
+                if len(row) != len(keys):
+                    raise ValueError
+                rec = dict(zip(keys, map(float, row)))
+            except ValueError:                      # puste pole albo uciety wiersz
+                rec = {k: _f(row[ix[k]]) if ix[k] < len(row) else None for k in keys}
             if rec["car_et"] is None or rec["speed"] is None:
                 continue
             recs.append(rec)
