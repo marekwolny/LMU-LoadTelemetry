@@ -510,6 +510,11 @@ Uwagi:
   a nie jako live-coach w trakcie wyścigu — regulaminy online mogą tego zabraniać.
 - Nie publikuj cudzych nazwisk/SteamID bez potrzeby.
 
+## Licencja
+
+[MIT](LICENSE). Kod i składniki z innych projektów są wymienione w
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ---
 
 ## 12. Demo bez gry

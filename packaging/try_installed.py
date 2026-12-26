@@ -96,6 +96,8 @@ rec = next((data / "records").glob("*.csv.gz"))
 setup = ROOT / "dist" / f"LMU-LoadTelemetry-Setup-{VERSION}.exe"
 subprocess.run([setup, *SILENT], check=True, timeout=180)
 wait("installed", lambda: installed_version() == VERSION and EXE.exists() and not NEW_FILE.exists(), 5)
+for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "python/LICENSE.txt"):
+    assert (EXE.parent / "_internal" / "licenses" / name).exists(), name
 
 # --- praca w tle: te same polecenia, ktore wydaje okno
 p = run("analyze.py", rec, "--out", data / "analysis" / "x")
