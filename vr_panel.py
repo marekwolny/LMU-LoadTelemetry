@@ -198,12 +198,11 @@ class Dash(Panel):
         self.set(item, fill=col or base)
 
     def draw(self, o):
-        blink = int(o["et"] * 10) % 2 == 0
         for i, item in enumerate(self.leds):
             if o["limiter"]:
                 c = GREEN if int(o["et"] * 4) % 2 == 0 else "#222226"
             elif o["shift_now"]:
-                c = CYAN if blink else "#10484f"
+                c = CYAN            # wszystkie naraz i bez migania: to jest moment zmiany
             else:
                 c = (GREEN if i < 4 else YELLOW if i < 7 else RED) if i < o["leds"] else "#222226"
             self.set(item, fill=c)
@@ -218,7 +217,7 @@ class Dash(Panel):
         lo = full * 0.5
         x = lambda r: 180 + 220 * min(max((r - lo) / (full - lo), 0.0), 1.0)
         self.move(self.rpm_bar, 180, 136, x(o["rpm"]), 156)
-        self.set(self.rpm_bar, fill=CYAN if o["shift"] and o["rpm"] >= o["shift"] else INK)
+        self.set(self.rpm_bar, fill=CYAN if o["shift_now"] else INK)
         self.move(self.mark, x(o["shift"]), 132, x(o["shift"]), 160)
         for item, v in zip(self.names, (o["speed_min"], o["speed_max"], o["speed_top"])):
             self.set(item, text=f"{v * unit:.0f}")

@@ -380,10 +380,10 @@ PL = {
         "Nie minimalizuj paneli: ze zminimalizowanego okna OpenKneeboard nie dostaje obrazu. Inne okna mogą je zasłaniać",
     "Upshift rpm": "Obroty zmiany biegu",
     "Measure from my recordings": "Policz z moich nagrań",
-    "The shift lights fill up to the best upshift rpm of your car, and the gear turns blue when it is time. GT3: rpm "
+    "The shift lights fill up one by one. Right after the last red one they all turn blue: shift now. GT3: rpm "
     "measured by Blamant. Other cars: measured from recordings, and “~” marks a guess (just before the limiter)":
-        "Diody zapełniają się do najlepszych obrotów zmiany biegu w Twoim aucie, a gdy pora wrzucić wyższy bieg, cyfra "
-        "biegu robi się błękitna. GT3: obroty zmierzone przez Blamanta. Inne auta: policzone z nagrań, a „~” oznacza "
+        "Diody zapalają się po kolei. Zaraz po ostatniej czerwonej wszystkie robią się niebieskie: wtedy zmień bieg. "
+        "GT3: obroty zmierzone przez Blamanta. Inne auta: policzone z nagrań, a „~” oznacza "
         "oszacowanie (tuż przed odcięciem)",
     "My recordings: rpm for {} cars": "Moje nagrania: obroty dla aut: {}",
     "Too little full-throttle driving in the recordings": "Za mało jazdy na pełnym gazie w nagraniach",
