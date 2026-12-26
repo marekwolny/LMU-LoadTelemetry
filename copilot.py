@@ -392,8 +392,8 @@ def session_laps(track: str, player: str, log=print):
     except Exception:
         pass
     laps, track_len = scan_cached(track)
-    low = player.lower()
-    mine = sorted((l for l in laps if low in l["driver"].lower()), key=lambda l: l["duration"])
+    low = player.lower().split("#")[0].strip()
+    mine = sorted((l for l in laps if low and low in l["driver"].lower()), key=lambda l: l["duration"])
     by_file = {}
     for l in mine:
         by_file.setdefault(l["file"], []).append(l)

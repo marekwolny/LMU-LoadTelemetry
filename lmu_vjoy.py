@@ -142,8 +142,28 @@ PEDAL_AXES = ("X", "Y", "Z", "R", "U", "V")
 _winmm = ctypes.WinDLL("winmm") if os.name == "nt" else None
 
 
-def list_devices():
-    """[(index, name, axes)] of connected game controllers (vJoy devices included)."""
+VJOY_VID_PID = (0x1234, 0xBEAD)
+
+
+def _oem_name(vid, pid):
+    """Product name Windows stores for a USB game controller (winmm only says
+    'Microsoft PC-joystick driver' for every device)."""
+    import winreg
+    key = (r"System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM"
+           rf"\VID_{vid:04X}&PID_{pid:04X}")
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                name = winreg.QueryValueEx(k, "OEMName")[0]
+                if name:
+                    return str(name)
+        except OSError:
+            continue
+    return ""
+
+
+def list_devices(include_vjoy=True):
+    """[(index, name, axes)] of connected game controllers."""
     out = []
     if not _winmm:
         return out
@@ -151,10 +171,13 @@ def list_devices():
         c = _JOYCAPSW()
         if _winmm.joyGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) != 0:
             continue
+        if not include_vjoy and (c.wMid, c.wPid) == VJOY_VID_PID:
+            continue
         j = _JOYINFOEX()
         j.dwSize, j.dwFlags = ctypes.sizeof(j), 0xFF
         if _winmm.joyGetPosEx(i, ctypes.byref(j)) == 0:
-            out.append((i, c.szPname, c.wNumAxes))
+            name = _oem_name(c.wMid, c.wPid) or f"{c.szPname} (VID {c.wMid:04X} PID {c.wPid:04X})"
+            out.append((i, name, c.wNumAxes))
     return out
 
 
@@ -184,23 +207,32 @@ class Pedal:
 
 def detect_axis(index, seconds=4.0, on_tick=None):
     """Press and release the brake pedal while this runs: returns (axis, rest, full)."""
-    first = read_raw(index)
-    if first is None:
+    _i, axis, rest, full = detect_pedal([index], seconds, on_tick)
+    return axis, rest, full
+
+
+def detect_pedal(indices, seconds=4.0, on_tick=None):
+    """Watch all given controllers at once for the whole time (press and release the brake):
+    returns (index, axis, rest, full) of the axis that moved the most."""
+    first = {i: read_raw(i) for i in indices}
+    first = {i: r for i, r in first.items() if r is not None}
+    if not first:
         raise RuntimeError("controller not readable")
-    lo = dict(first)
-    hi = dict(first)
+    lo = {i: dict(r) for i, r in first.items()}
+    hi = {i: dict(r) for i, r in first.items()}
     t = time.time()
     while time.time() - t < seconds:
-        r = read_raw(index)
-        if r:
-            for k, v in r.items():
-                lo[k], hi[k] = min(lo[k], v), max(hi[k], v)
+        for i in first:
+            r = read_raw(i)
+            if r:
+                for k, v in r.items():
+                    lo[i][k], hi[i][k] = min(lo[i][k], v), max(hi[i][k], v)
         if on_tick:
             on_tick(time.time() - t)
         time.sleep(0.01)
-    axis = max(PEDAL_AXES, key=lambda k: hi[k] - lo[k])
-    if hi[axis] - lo[axis] < 3000:
+    i, axis = max(((i, k) for i in first for k in PEDAL_AXES), key=lambda ik: hi[ik[0]][ik[1]] - lo[ik[0]][ik[1]])
+    if hi[i][axis] - lo[i][axis] < 3000:
         raise RuntimeError("no axis moved — press the brake fully while detecting")
-    rest = first[axis]
-    full = lo[axis] if abs(lo[axis] - rest) > abs(hi[axis] - rest) else hi[axis]
-    return axis, rest, full
+    rest = first[i][axis]
+    full = lo[i][axis] if abs(lo[i][axis] - rest) > abs(hi[i][axis] - rest) else hi[i][axis]
+    return i, axis, rest, full

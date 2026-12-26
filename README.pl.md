@@ -52,6 +52,25 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     („nazwa + N zmian”, gdy zmodyfikowany). Porównanie z setupem z innej sesji albo zapisanym
     plikiem (różnice podświetlone, „tylko różnice”). Do starych nagrań: „Przypisz setup z
     pliku…”. Na wierszu toru: Twoje sesje + setup z najlepszego okrążenia,
+  - **Inżynier setupu** (zakładka „Setup engineer”) — sesje z danymi podwozia na torze, pogrupowane
+    po setupie z najlepszego okrążenia. Dla wybranego setupu: balans (poślizg przód − tył) w siatce
+    zakręty wolne / średnie / szybkie × wejście / środek / wyjście, styl jazdy (trail braking, gaz
+    w zakręcie, praca TC), propozycje zmian po 1 kliku (stabilizatory, balans hamulców, dyfer, rake,
+    skrzydło, TC) z uzasadnieniem i informacją, czy CDA Safe→Aggressive idzie w tę samą stronę, plus
+    uwagi o oponach / prześwicie. Dwuklik włącza/wyłącza zmianę, „Save new setup” zapisuje kopię
+    oryginalnego pliku z Settings jako `ENGn <nazwa>.svm`. Tabela historii na dole = porównanie
+    przed / po. Online LMU zeruje naciski i grip opon, więc balans liczony jest z kątów poślizgu;
+    setup sesji online jest brany z wbudowanej telemetrii gry (Import z gry).
+    Sesje z gry (`*_game`) też wchodzą do analizy: plik gry nie ma kątów poślizgu, więc balans
+    jest liczony z kierownicy (skręt kół − L·a_boczne/v²), skalibrowany na nagraniach aplikacji tego
+    samego auta (`analysis/_steer_calib.json`; LMP2 na Sebring: r = 0,86). Uwaga: w telemetrii LMU
+    „G Force Long” to przeciążenie boczne, a „G Force Lat” wzdłużne; dystans na okrążeniu liczony jest
+    z prędkości od zdarzenia okrążenia.
+  - **Wersje na deszcz** („Rain versions…” w zakładce Setup engineer) — z suchego setupu robi
+    `DAMP <nazwa>.svm` (mokro / przesychający tor: skrzydło +1, TC +1, mniejsze ciśnienie hamowania,
+    przymknięte kanały hamulców) i `WET <nazwa>.svm` (pełny deszcz: dodatkowo miękkie stabilizatory,
+    sprężyny i odbicie, wyższe zawieszenie, więcej preloadu, mniej blokady dyfra). Opony Wet wybierasz
+    w garażu; ciśnienie na gorąco na deszczówkach ok. 29,5–30,5 psi (Coach Dave Academy, LMP2).
   - **Prowadzenie** — z pliku `*.chassis.csv.gz` (podwozie Twojego auta, 100 Hz: naciski kół,
     ugięcie zawieszenia, prześwit, kąty poślizgu opon, temperatury, przeciążenia). Na każdym
     zakręcie (wykrywanym z krzywizny toru) osobno wejście / środek / wyjście: balans = poślizg
@@ -458,6 +477,12 @@ Ty kierujesz.
   hamowanie w strefach bez gry.
 - Bezpieczeństwo: wyłączony w sesjach online, w pit lane, w replayu, poniżej 36 km/h i gdy
   gra przestaje wysyłać dane; po zatrzymaniu oś wraca do 0.
+
+## 10d. Statystyki i miejsce na dysku (zakładka Stats)
+
+Zakładka **Stats** (obok **Sessions**) czyta pliki wyników gry (`UserData\Log\Results`) i pokazuje wyścigi: miejsca w klasie, start → meta, strata najlepszego okrążenia do najszybszego w klasie, sektory, kontakty, kary, rekordy okrążeń per konfiguracja toru i klasa (filtry: tryb, klasa, tor). Pierwsze wczytanie trwa kilka sekund, potem działa z pamięci `analysis/_stats_cache.json`.
+
+Podzakładka **Disk space** pokazuje, ile zajmuje telemetria w folderze aplikacji i w folderze gry, a **Review & remove…** przenosi do Kosza (z potwierdzeniem): pliki `.duckdb` gry już zaimportowane, pliki `.duckdb` bez pełnego okrążenia oraz surowe nagrania aplikacji z gotową analizą (analiza zostaje, sesja jest w bibliotece jako „analysis only”). Pliki zmienione w ostatnich 15 min i z aktywnym `.wal` są pomijane.
 
 ## 11. Fair play / bezpieczeństwo
 

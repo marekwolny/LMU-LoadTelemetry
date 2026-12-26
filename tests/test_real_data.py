@@ -161,6 +161,17 @@ class GuiSmoke(unittest.TestCase):
                             pass
                         pump(0.4)
                 pump(3)
+                app.main_nb.select(1)
+                app._on_main_tab()
+                t = time.time()
+                while app.stats.data is None and time.time() - t < 120:
+                    pump(0.2)
+                self.assertIsNotNone(app.stats.data, "stats did not load")
+                for t in range(app.stats.nb.index("end")):
+                    app.stats.nb.select(t)
+                    pump(0.6)
+                pump(3)                         # disk usage is measured in the background
+                app.main_nb.select(0)
                 app.open_copilot()
                 pump(1)
                 app.copilot.hide()

@@ -35,11 +35,15 @@ import lmu_coach
 import copilot_ui
 import lmu_chart
 import brakeassist_ui
+import lmu_stats_ui
 import lmu_results
 import lmu_engineer
 import lmu_fuel
 import lmu_handling
 import lmu_setup
+import setup_engineer_ui
+import progress_ui
+import track_analysis
 import lmu_theme
 from lmu_view import FONT as FONT_UI, Analysis, ChartView, MapView
 
@@ -75,13 +79,14 @@ C_TEXT = lmu_theme.TEXT
 C_MUTED = lmu_theme.MUTED
 C_LINE = lmu_theme.LINE
 C_ACCENT = lmu_theme.ACCENT
-C_OK = "#248a3d"
-C_WARN = "#c93400"
-C_ERR = "#d70015"
+C_OK = lmu_theme.OK
+C_WARN = lmu_theme.WARN
+C_ERR = lmu_theme.ERR
 C_REC = lmu_theme.RED
-C_ME = "#fff5d6"
-C_GROUP = "#f7f7fa"
+C_ME = lmu_theme.ME
+C_GROUP = lmu_theme.GROUP
 FONT = FONT_UI
+RC_NO_LAPS = 3            # analyze.py: nagranie bez pelnego okrazenia (to nie blad)
 
 
 def meta_for(csv_path: Path) -> dict:
@@ -141,6 +146,17 @@ def short_name(n, k=22):
     return n if len(n) <= k else n[:k - 1] + "…"
 
 
+class _MenuEntry:
+    """Pozycja menu udajaca przycisk (configure(state=...))."""
+
+    def __init__(self, menu, index):
+        self.menu, self.index = menu, index
+
+    def configure(self, **kw):
+        if "state" in kw:
+            self.menu.entryconfigure(self.index, state=kw["state"])
+
+
 class LmuApp:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -164,7 +180,11 @@ class LmuApp:
         self.rec_error = None
         self.last_saved = None
         self.busy = None          # opis trwajacej operacji albo None
+        self.busy_iid = None      # wiersz listy, dla ktorego trwa analiza toru / klasy
+        self._cls_auto = set()    # klasy, dla ktorych analiza ruszyla sama (raz na uruchomienie)
         self.batch = []           # kolejka "analizuj nowe"
+        self.batch_running = set()  # sesje analizowane teraz rownolegle
+        self.batch_stats = [0, 0]   # [gotowe, bledy]
         self.settings = read_json(SETTINGS)
         RECORDS.mkdir(exist_ok=True)
         ANALYSIS.mkdir(exist_ok=True)
@@ -194,12 +214,17 @@ class LmuApp:
         # --- naglowek
         header = self.header = tk.Frame(self.root, background=C_BG)
         header.pack(fill="x")
-        tk.Label(header, text="LMU Telemetry", background=C_BG, foreground=C_TEXT,
-                 font=(FONT, 22, "bold")).pack(side="left", padx=(18, 12), pady=(12, 2))
-        tk.Label(header, text="recording · analysis · rival comparison — offline",
-                 background=C_BG, foreground=C_MUTED, font=(FONT, 10)).pack(side="left", pady=(14, 0))
-        self.pill = ttk.Label(header, text="● Ready", style="PillOk.TLabel")
-        self.pill.pack(side="right", padx=18, pady=(12, 0))
+        logo = tk.Canvas(header, width=22, height=22, background=C_BG, highlightthickness=0)
+        logo.create_polygon(4, 20, 11, 2, 18, 2, 11, 20, fill=C_ACCENT, outline="")
+        logo.create_polygon(13, 20, 17, 10, 21, 10, 17, 20, fill=lmu_theme.RED, outline="")
+        logo.pack(side="left", padx=(16, 8), pady=(10, 4))
+        tk.Label(header, text="LMU TELEMETRY", background=C_BG, foreground=C_TEXT,
+                 font=(lmu_theme.HEAD, 17, "bold")).pack(side="left", pady=(10, 4))
+        tk.Label(header, text="RECORD  ·  ANALYSE  ·  COMPARE", background=C_BG,
+                 foreground=lmu_theme.AXIS, font=(lmu_theme.HEAD, 9)).pack(side="left",
+                                                                         padx=(14, 0), pady=(14, 4))
+        self.pill = ttk.Label(header, text="● READY", style="PillOk.TLabel")
+        self.pill.pack(side="right", padx=16, pady=(10, 4))
         self.header_line = tk.Frame(self.root, height=0, background=C_BG)
         self.header_line.pack(fill="x")
 
@@ -216,7 +241,7 @@ class LmuApp:
         self.progress = ttk.Progressbar(foot, mode="indeterminate", length=150)
 
         self.logf = ttk.Frame(self.root, padding=(14, 0, 14, 0))
-        self.log_text = tk.Text(self.logf, height=9, wrap="word", font=("Consolas", 9),
+        self.log_text = tk.Text(self.logf, height=9, wrap="word", font=(lmu_theme.MONO, 9),
                                 background=C_CARD, foreground=C_TEXT, relief="flat",
                                 borderwidth=0, highlightthickness=0, padx=8, pady=6)
         lsb = ttk.Scrollbar(self.logf, orient="vertical", command=self.log_text.yview)
@@ -236,8 +261,14 @@ class LmuApp:
         self._build_rec_bar(recwrap)
 
         # --- biblioteka | podglad
-        body = self.body = ttk.PanedWindow(self.root, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=14, pady=10)
+        # --- zakladki glowne: sesje | statystyki
+        self.main_nb = ttk.Notebook(self.root)
+        self.main_nb.pack(fill="both", expand=True, padx=14, pady=(10, 10))
+        body = self.body = ttk.PanedWindow(self.main_nb, orient="horizontal")
+        self.main_nb.add(body, text="  Sessions  ")
+        self.stats = lmu_stats_ui.StatsTab(self.main_nb, self)
+        self.main_nb.add(self.stats.f, text="  Stats  ")
+        self.main_nb.bind("<<NotebookTabChanged>>", lambda e: self._on_main_tab())
         left = self.left_pane = ttk.Frame(body)
         right = ttk.Frame(body)
         body.add(left, weight=1)
@@ -245,16 +276,23 @@ class LmuApp:
         self._build_library(left)
         self._build_viewer(right)
 
+    def _on_main_tab(self):
+        try:
+            if self.main_nb.index("current") == 1:
+                self.stats.shown()
+        except tk.TclError:
+            pass
+
     # ================================================================ pasek nagrywania
     def _build_rec_bar(self, parent):
         card = self._card(parent, padding=(12, 10))
         card.pack(fill="x")
         card.columnconfigure(2, weight=1)
-        self.btn_rec = ttk.Button(card, text="●  Record", style="Rec.TButton",
+        self.btn_rec = ttk.Button(card, text="●  REC", style="Rec.TButton",
                                   command=self.toggle_recording)
         self.btn_rec.grid(row=0, column=0, rowspan=2, sticky="w")
         self.rec_timer = tk.Label(card, text="0:00:00", background=C_CARD, foreground=C_MUTED,
-                                  font=("Consolas", 20, "bold"))
+                                  font=(lmu_theme.HEAD, 24, "bold"))
         self.rec_timer.grid(row=0, column=1, rowspan=2, padx=(16, 16))
         self.rec_state = tk.Label(card, text="Not recording", background=C_CARD,
                                   foreground=C_TEXT, font=(FONT, 11, "bold"), anchor="w")
@@ -267,27 +305,44 @@ class LmuApp:
         tools = ttk.Frame(card, style="White.TFrame")
         tools.grid(row=0, column=3, rowspan=2, sticky="e")
         self.auto_analyze_var = tk.BooleanVar(value=self.settings.get("auto_analyze", True))
-        ttk.Checkbutton(tools, text="analyze and show after stop", style="Card.TCheckbutton",
+        ttk.Checkbutton(tools, text="Auto-analyze", style="Card.TCheckbutton",
                         variable=self.auto_analyze_var, command=self.save_settings).pack(
-            side="left", padx=(0, 12))
+            side="left", padx=(0, 14))
         self.voice_on = tk.BooleanVar(value=self.settings.get("voice_on", False))
-        ttk.Checkbutton(tools, text="voice engineer", style="Card.TCheckbutton",
+        ttk.Checkbutton(tools, text="Voice engineer", style="Card.TCheckbutton",
                         variable=self.voice_on, command=self._toggle_voice).pack(side="left",
-                                                                                 padx=(0, 8))
-        ttk.Button(tools, text="VR panel", command=self.open_vr_panel).pack(side="left",
-                                                                         padx=(0, 8))
-        ttk.Button(tools, text="Brake co-pilot", command=self.open_copilot).pack(side="left",
-                                                                              padx=(0, 8))
-        ttk.Button(tools, text="Brake assist", command=self.open_assist).pack(side="left",
-                                                                           padx=(0, 12))
-        ttk.Label(tools, text="Hz:", style="WMuted.TLabel").pack(side="left")
+                                                                                 padx=(0, 14))
         self.hz_var = tk.StringVar(value=str(self.settings.get("hz", "30")))
-        ttk.Combobox(tools, textvariable=self.hz_var, width=4, state="readonly",
-                     values=["30", "60", "100"]).pack(side="left", padx=(4, 12))
-        self.btn_probe = ttk.Button(tools, text="Test connection", command=self.run_probe)
-        self.btn_probe.pack(side="left")
-        ttk.Button(tools, text="Recordings folder",
-                   command=lambda: self._open_path(RECORDS)).pack(side="left", padx=(8, 0))
+        if self.hz_var.get() not in ("30", "60", "100"):
+            self.hz_var.set("30")
+        hz_lbl = tk.Label(tools, background=C_CARD, foreground=lmu_theme.AXIS,
+                          font=(lmu_theme.HEAD, 10))
+        hz_lbl.pack(side="left", padx=(0, 14))
+
+        def hz_changed(*_):
+            hz_lbl.configure(text=f"{self.hz_var.get()} HZ")
+            self.save_settings()
+        self.hz_var.trace_add("write", hz_changed)
+        hz_lbl.configure(text=f"{self.hz_var.get()} HZ")
+
+        # rzadziej uzywane narzedzia w jednym menu - pasek zostaje czysty
+        m = self.tools_menu = tk.Menu(self.root, tearoff=0)
+        m.add_command(label="Brake co-pilot", command=self.open_copilot)
+        m.add_command(label="Brake assist", command=self.open_assist)
+        m.add_command(label="VR panel", command=self.open_vr_panel)
+        m.add_separator()
+        hz = tk.Menu(m, tearoff=0)
+        for v in ("30", "60", "100"):
+            hz.add_radiobutton(label=f"{v} Hz", value=v, variable=self.hz_var)
+        m.add_cascade(label="Recording rate", menu=hz)
+        m.add_command(label="Test connection", command=self.run_probe)
+        self._probe_index = m.index("end")
+        m.add_command(label="Recordings folder", command=lambda: self._open_path(RECORDS))
+        self.btn_probe = _MenuEntry(m, self._probe_index)
+        btn = ttk.Button(tools, text="Tools  ▾")
+        btn.configure(command=lambda: m.tk_popup(btn.winfo_rootx(),
+                                                 btn.winfo_rooty() + btn.winfo_height() + 2))
+        btn.pack(side="left")
 
     # ================================================================ biblioteka
     def _build_library(self, f):
@@ -317,6 +372,7 @@ class LmuApp:
         self.lib.column("mine", width=90, anchor="center", stretch=False)
         self.lib.column("rep", width=28, anchor="center", stretch=False)
         self.lib.tag_configure("track", font=(FONT, 10, "bold"), background=C_GROUP)
+        self.lib.tag_configure("cls", font=(lmu_theme.HEAD, 10), foreground=C_ACCENT)
         self.lib.tag_configure("demo", foreground=C_MUTED)
         self.lib.tag_configure("new", foreground=C_ACCENT)
         sb = ttk.Scrollbar(box, orient="vertical", command=self.lib.yview)
@@ -378,7 +434,7 @@ class LmuApp:
         top = self.v_top = self._card(f, padding=(14, 10))
         top.pack(fill="x")
         self.v_title = tk.Label(top, text="Pick a session or a track from the list", background=C_CARD,
-                                foreground=C_TEXT, font=(FONT, 14, "bold"), anchor="w")
+                                foreground=C_TEXT, font=(lmu_theme.HEAD, 16, "bold"), anchor="w")
         self.v_title.pack(fill="x")
         self.v_sub = tk.Label(top, text="", background=C_CARD, foreground=C_MUTED, anchor="w",
                               font=(FONT, 9), justify="left")
@@ -451,6 +507,9 @@ class LmuApp:
         self._build_tab_handling()
         self._build_tab_fuel()
         self._build_tab_coach()
+        self.eng = setup_engineer_ui.EngineerTab(self, self.vnb, RECORDS, ANALYSIS,
+                                                 backup_dirs=[BASE.parent / "LMU-setups-backup"])
+        self.prog_tab = progress_ui.ProgressTab(self, self.vnb)
         self.vnb.bind("<<NotebookTabChanged>>", lambda e: self._on_view_tab())
         self._show_empty("Pick a session or a track from the list on the left.")
 
@@ -490,15 +549,22 @@ class LmuApp:
         cmp.pack(fill="x", pady=(0, 6))
         ttk.Label(cmp, text="Compare:", font=(FONT, 10, "bold")).pack(side="left")
         self.focus_var = tk.StringVar()
-        self.focus_combo = ttk.Combobox(cmp, textvariable=self.focus_var, width=24,
+        self.focus_combo = ttk.Combobox(cmp, textvariable=self.focus_var, width=34,
                                         state="readonly")
         self.focus_combo.pack(side="left", padx=(6, 6))
         ttk.Label(cmp, text="vs").pack(side="left")
         self.base_var = tk.StringVar()
-        self.base_combo = ttk.Combobox(cmp, textvariable=self.base_var, width=24,
+        self.base_combo = ttk.Combobox(cmp, textvariable=self.base_var, width=34,
                                        state="readonly")
         self.base_combo.pack(side="left", padx=(6, 6))
         ttk.Button(cmp, text="↔ swap", command=self._swap_compare).pack(side="left")
+        # okrazenia z innych sesji tego toru (np. Twoj najlepszy czas z wczoraj)
+        self.extra_var = tk.StringVar()
+        self.extra_combo = ttk.Combobox(cmp, textvariable=self.extra_var, width=34,
+                                        state="readonly", height=20)
+        self.extra_combo.pack(side="left", padx=(12, 0))
+        self.extra_combo.bind("<<ComboboxSelected>>", lambda e: self._add_extra_lap())
+        self._extra = {}
         for cb in (self.focus_combo, self.base_combo):
             cb.bind("<<ComboboxSelected>>", lambda e: self._on_compare())
         self.btn_full = ttk.Button(cmp, text="⛶ Full screen", command=self.toggle_fullscreen)
@@ -567,7 +633,7 @@ class LmuApp:
         ttk.Button(bar, text="Save as…", command=self.save_brief).pack(side="right", padx=(0, 8))
         box = ttk.Frame(f)
         box.pack(fill="both", expand=True)
-        self.brief = tk.Text(box, wrap="word", font=("Consolas", 10), background=C_CARD,
+        self.brief = tk.Text(box, wrap="word", font=(lmu_theme.MONO, 10), background=C_CARD,
                              foreground=C_TEXT, relief="flat", borderwidth=0, padx=14, pady=10,
                              highlightthickness=0)
         sb = ttk.Scrollbar(box, orient="vertical", command=self.brief.yview)
@@ -604,16 +670,16 @@ class LmuApp:
         self.co_text.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         T = self.co_text
-        T.tag_configure("h1", font=(FONT, 17, "bold"), spacing3=4)
+        T.tag_configure("h1", font=(lmu_theme.HEAD, 18, "bold"), spacing3=4)
         T.tag_configure("sum", font=(FONT, 11), foreground=C_MUTED, spacing3=10)
-        T.tag_configure("corner", font=(FONT, 14, "bold"), spacing1=14)
-        T.tag_configure("loss", font=("Consolas", 14, "bold"), foreground=C_ERR)
-        T.tag_configure("gain", font=("Consolas", 12, "bold"), foreground=C_OK)
+        T.tag_configure("corner", font=(lmu_theme.HEAD, 15, "bold"), spacing1=14)
+        T.tag_configure("loss", font=(lmu_theme.HEAD, 15, "bold"), foreground=C_ERR)
+        T.tag_configure("gain", font=(lmu_theme.HEAD, 13, "bold"), foreground=C_OK)
         T.tag_configure("split", font=(FONT, 10), foreground=C_MUTED)
         T.tag_configure("reason", font=(FONT, 11, "bold"), lmargin1=26, lmargin2=40, spacing1=6)
         T.tag_configure("tip", font=(FONT, 11), foreground=C_ACCENT, lmargin1=40, lmargin2=40)
         T.tag_configure("note", font=(FONT, 9), foreground=C_MUTED, spacing1=14)
-        T.tag_configure("h2", font=(FONT, 13, "bold"), spacing1=18)
+        T.tag_configure("h2", font=(lmu_theme.HEAD, 14, "bold"), spacing1=18)
 
     def _load_coach(self):
         a, info = self.view, self._info()
@@ -699,8 +765,8 @@ class LmuApp:
         info = self._info()
         me = next((n for n in self.view.drivers if same_driver(n, self._player_for(info))), None)
         if me:
-            self.focus_var.set(me)
-        self.base_var.set(c["rival"])
+            self._cmp_set(self.focus_var, me)
+        self._cmp_set(self.base_var, c["rival"])
         self._on_compare()
         self.vnb.select(1)
         self.root.update_idletasks()
@@ -750,7 +816,7 @@ class LmuApp:
         w.configure(background="#000000")
         w.geometry("560x330")
         w.attributes("-topmost", bool(self.settings.get("vr_top", False)))
-        big, mid, small = ("Consolas", 44, "bold"), (FONT, 20, "bold"), (FONT, 13)
+        big, mid, small = (lmu_theme.HEAD, 48, "bold"), (FONT, 20, "bold"), (FONT, 13)
         self.vr_lbl = {}
         for key, font, fg in (("time", big, "#ffffff"), ("delta", mid, "#30d158"),
                               ("fuel", mid, "#ffffff"), ("finish", small, "#ff9f0a"),
@@ -809,7 +875,7 @@ class LmuApp:
             return tk.Label(parent, text=text, background=C_CARD, foreground=kw.pop("fg", C_MUTED),
                             font=kw.pop("font", (FONT, 9)), anchor="w", **kw)
 
-        lbl(left, "Fuel calculator", fg=C_TEXT, font=(FONT, 13, "bold")).pack(anchor="w")
+        lbl(left, "Fuel calculator", fg=C_TEXT, font=(lmu_theme.HEAD, 14, "bold")).pack(anchor="w")
         lbl(left, "from your real consumption on this track", ).pack(anchor="w", pady=(0, 6))
         self.fu_mode = tk.StringVar(value=self._opt("fu_mode", "Qualifying",
                                                      ("Qualifying", "Race — time", "Race — laps")))
@@ -852,7 +918,7 @@ class LmuApp:
                             command=self._fuel_changed).pack(anchor="w", pady=(4, 0))
         tk.Frame(left, background=C_LINE, height=1).pack(fill="x", pady=8)
         lbl(left, "Fuel to add", fg=C_MUTED, font=(FONT, 10)).pack(anchor="w")
-        self.fu_total = lbl(left, "—", fg=C_ACCENT, font=(FONT, 26, "bold"))
+        self.fu_total = lbl(left, "—", fg=C_ACCENT, font=(lmu_theme.HEAD, 28, "bold"))
         self.fu_total.pack(anchor="w")
         self.fu_parts = lbl(left, "", justify="left", wraplength=300)
         self.fu_parts.pack(anchor="w", pady=(4, 0))
@@ -891,8 +957,8 @@ class LmuApp:
             self.fu_tree.heading(c, text=text)
             self.fu_tree.column(c, width=width, anchor="center")
         self.fu_tree.tag_configure("grp", font=(FONT, 10, "bold"), background=C_GROUP)
-        self.fu_tree.tag_configure("skip", foreground="#aeaeb2")
-        self.fu_tree.tag_configure("empty", background="#ffe5e3")
+        self.fu_tree.tag_configure("skip", foreground=lmu_theme.AXIS)
+        self.fu_tree.tag_configure("empty", background=lmu_theme.ERR_BG)
         sb = ttk.Scrollbar(box, orient="vertical", command=self.fu_tree.yview)
         self.fu_tree.configure(yscrollcommand=sb.set)
         self.fu_tree.pack(side="left", fill="both", expand=True)
@@ -924,7 +990,7 @@ class LmuApp:
         info = self._info()
         if not info:
             return
-        stems = self._fuel_stems(info)
+        stems = [s for s in self._fuel_stems(info) if not self.sessions[s].get("archived")]
         todo = [s for s in stems if s not in self.fu_data and s not in self.fu_loading]
         for s in todo:
             self.fu_loading.add(s)
@@ -1012,7 +1078,7 @@ class LmuApp:
                            f"Start {st['start_fuel']:.1f} L at {r:.2f} L/lap = fuel for "
                            f"{st['start_fuel'] / r:.1f} laps." if r else "")
                     if msg:
-                        tk.Label(self.fu_stints, text=msg, background="#ffe5e3", foreground=C_ERR,
+                        tk.Label(self.fu_stints, text=msg, background=lmu_theme.ERR_BG, foreground=C_ERR,
                                  font=(FONT, 9, "bold"), anchor="w", padx=10, pady=4).pack(fill="x")
         if not laps:
             self.fu_info.configure(text="None of your laps in these sessions have fuel data.",
@@ -1206,8 +1272,8 @@ class LmuApp:
             self.hd_tree.heading(c, text=text)
             self.hd_tree.column(c, width=width, anchor=anchor, stretch=c == "hint")
         self.hd_tree.tag_configure("corner", font=(FONT, 10, "bold"), background=C_GROUP)
-        self.hd_tree.tag_configure("us", background="#fff0e0")
-        self.hd_tree.tag_configure("os", background="#e6f0ff")
+        self.hd_tree.tag_configure("us", background=lmu_theme.US_BG)
+        self.hd_tree.tag_configure("os", background=lmu_theme.OS_BG)
         sb = ttk.Scrollbar(box, orient="vertical", command=self.hd_tree.yview)
         self.hd_tree.configure(yscrollcommand=sb.set)
         self.hd_tree.pack(side="left", fill="both", expand=True)
@@ -1345,24 +1411,33 @@ class LmuApp:
         for ph, lab in H.PHASES:
             vals = [c["phases"][ph].get("bal") for c in a["corners"] if c["phases"][ph].get("bal") is not None]
             v = statistics.fmean(vals) if vals else None
-            col = C_TEXT if v is None or abs(v) < H.BAL_TH else ("#c25e00" if v > 0 else C_ACCENT)
+            col = C_TEXT if v is None or abs(v) < H.BAL_TH else (lmu_theme.ORANGE if v > 0 else C_ACCENT)
             lines.append((f"{lab}: {H.describe_bal(v)}", col))
         self._hd_card("Balance (average)", lines)
         ty = a["tyres"]
         tl = []
+        n0 = lambda v, f: format(v, f) if v is not None else "—"
         for w, lab in zip(H.WH, ("FL", "FR", "RL", "RR")):
             t = ty[w]
+            if t.get("t_in") is None:
+                continue
             spread = t["t_in"] - t["t_out"]
             tl.append((f"{lab}: {t['t_in']:.0f} / {t['t_mid']:.0f} / {t['t_out']:.0f} °C  ·  "
-                       f"{t['press']:.0f} kPa  ·  camber {t['camber']:.1f}°  (in−out {spread:+.0f})", C_TEXT))
-        self._hd_card("Tyres: inner / middle / outer", tl)
+                       f"{n0(t['press'], '.0f')} kPa  ·  camber {n0(t['camber'], '.1f')}°  "
+                       f"(in−out {spread:+.0f})", C_TEXT))
+        if tl:
+            self._hd_card("Tyres: inner / middle / outer", tl)
         r = a["ride"]
-        self._hd_card("Ride height", [
+        if r:
+            self._hd_card("Ride height", [
             (f"minimum: front {r['min_f']:.1f} cm · rear {r['min_r']:.1f} cm", C_TEXT),
             (f"at top speed: front {r['fast_f']:.1f} · rear {r['fast_r']:.1f} cm "
              f"(rake {r['fast_r'] - r['fast_f']:+.1f})", C_TEXT),
             (f"bottoming (<0.4 cm): {r['bottom']:.0f} samples / lap",
              C_ERR if r["bottom"] > 5 else C_MUTED)])
+        if any(c["phases"][ph].get("bal_src") == "steer" for c in a["corners"] for ph, _ in H.PHASES):
+            self.hd_info.configure(text=self.hd_info.cget("text") + "\nGame recording: balance estimated "
+                                   "from steering vs lateral g (no tyre slip angles in LMU's own telemetry).")
         pairs = H.match(a["corners"], b["corners"]) if b and not b.get("error") else {}
         t = self.hd_tree
         for c in a["corners"]:
@@ -1482,7 +1557,7 @@ class LmuApp:
         self.su_tree.column("val", width=300, anchor="w")
         self.su_tree.column("cmp", width=300, anchor="w")
         self.su_tree.tag_configure("grp", font=(FONT, 10, "bold"), background=C_GROUP)
-        self.su_tree.tag_configure("diff", background="#fff1d6")
+        self.su_tree.tag_configure("diff", background=lmu_theme.DIFF)
         sb = ttk.Scrollbar(box, orient="vertical", command=self.su_tree.yview)
         self.su_tree.configure(yscrollcommand=sb.set)
         self.su_tree.pack(side="left", fill="both", expand=True)
@@ -1550,7 +1625,7 @@ class LmuApp:
                               f"{s.get('name') or '?'}"] = s["path"]
         if ps:
             for e in sorted(lmu_setup.library(), key=lambda e: e["name"]):
-                if e["vehicle"] == ps["vehicle"]:
+                if lmu_setup.same_vehicle(e["vehicle"], ps["vehicle"]):
                     self.su_cmps[f"saved: {e['folder']} / {e['name']}"] = Path(e["path"])
         self.su_cmp_cb["values"] = ["(none)"] + list(self.su_cmps)
         if self.su_cmp.get() not in self.su_cmps:
@@ -1742,7 +1817,7 @@ class LmuApp:
         jobs = [(self.sessions[s]["path"],
                  f"{self.sessions[s]['session']} {self.sessions[s]['dt']:%d.%m %H:%M}",
                  self.sessions[s].get("player"), s, self.sessions[s]["track"])
-                for s in stems if s in self.sessions]
+                for s in stems if s in self.sessions and not self.sessions[s].get("archived")]
 
         def work():
             out, players = [], set()
@@ -1933,8 +2008,8 @@ class LmuApp:
         focus, _ = self._compare_pair()
         if hit == focus:
             return
-        self.focus_var.set(focus or "")
-        self.base_var.set(hit)
+        self._cmp_set(self.focus_var, focus)
+        self._cmp_set(self.base_var, hit)
         self._on_compare()
         self.vnb.select(1)
 
@@ -1959,19 +2034,22 @@ class LmuApp:
                 self.toggle_log(save=False)
             for w in (self.header, self.header_line, self.recwrap, self.v_top):
                 w.pack_forget()
+            self.main_nb.select(0)
             self.body.forget(self.left_pane)
-            self.body.pack_configure(padx=4, pady=4)
+            self.main_nb.pack_configure(padx=4, pady=4)
+            self.main_nb.configure(style="Full.TNotebook")
             self.v_body.pack_configure(pady=0)
             self.vnb.configure(style="Full.TNotebook")
             self.btn_full.configure(text="✕ Exit full screen (Esc)")
             self.root.attributes("-fullscreen", True)
         else:
             self.root.attributes("-fullscreen", False)
-            self.header.pack(fill="x", side="top", before=self.body)
+            self.header.pack(fill="x", side="top", before=self.main_nb)
             self.header_line.pack(fill="x", side="top", after=self.header)
-            self.recwrap.pack(fill="x", side="top", before=self.body)
+            self.recwrap.pack(fill="x", side="top", before=self.main_nb)
             self.body.insert(0, self.left_pane, weight=1)
-            self.body.pack_configure(padx=14, pady=10)
+            self.main_nb.pack_configure(padx=14, pady=10)
+            self.main_nb.configure(style="TNotebook")
             self.v_top.pack(fill="x", before=self.v_body)
             self.v_body.pack_configure(pady=(8, 0))
             self.vnb.configure(style="TNotebook")
@@ -2045,11 +2123,11 @@ class LmuApp:
 
     def _update_pill(self):
         if self._recording():
-            self.pill.configure(text="● Recording", style="PillRec.TLabel")
+            self.pill.configure(text="● REC", style="PillRec.TLabel")
         elif self.busy:
-            self.pill.configure(text="● " + self.busy + "…", style="PillWarn.TLabel")
+            self.pill.configure(text="● " + self.busy.upper() + "…", style="PillWarn.TLabel")
         else:
-            self.pill.configure(text="● Ready", style="PillOk.TLabel")
+            self.pill.configure(text="● READY", style="PillOk.TLabel")
         if self.busy:
             if not self.progress.winfo_ismapped():
                 self.progress.pack(side="right", padx=(0, 12))
@@ -2063,7 +2141,7 @@ class LmuApp:
         self._update_pill()
         self._update_actions()
         self.btn_probe.configure(state="disabled" if (label or self._recording()) else "normal")
-        missing = any(not r["summary"] for r in self.sessions.values())
+        missing = any(self._needs_analysis(r) for r in self.sessions.values())
         self.btn_batch.configure(state="normal" if (missing and not label) else "disabled")
         if hasattr(self, "btn_import"):
             self.btn_import.configure(state="disabled" if label else "normal")
@@ -2075,6 +2153,8 @@ class LmuApp:
         self.hidden_small = 0
         players = []
         for p in RECORDS.glob("*.csv.gz"):
+            if p.name.endswith(".chassis.csv.gz"):     # dane podwozia, nie osobna sesja
+                continue
             st = p.stat()
             meta = meta_for(p)
             if meta.get("player"):
@@ -2104,6 +2184,8 @@ class LmuApp:
             self.sessions[stem] = {
                 "kind": "session", "path": p, "meta": meta, "outdir": outdir, "stem": stem,
                 "summary": summ, "dt": dt, "track": track, "session": sess,
+                "no_laps": not summ and (outdir / "no_laps.json").exists(),
+                "cls": track_analysis.player_class(meta),
                 "cars": len(meta.get("vehicles") or []), "size": st.st_size / 1e6,
                 "demo": bool(meta.get("synthetic")), "player": player,
                 "best": fmt_lap(drivers[0].get("lap_time_s")) if drivers else "",
@@ -2111,6 +2193,52 @@ class LmuApp:
                          f"P{mine[1].get('position') or mine[0]}") if mine else "",
             }
             self.tracks.setdefault(track, {"stems": [], "track": track})["stems"].append(stem)
+        # sesje, ktorych surowe nagranie usunieto (zakladka Stats), ale analiza zostala
+        for mp in RECORDS.glob("*.metadata.json"):
+            stem = mp.name[:-len(".metadata.json")]
+            if stem in self.sessions or (RECORDS / f"{stem}.csv.gz").exists():
+                continue
+            outdir = ANALYSIS / stem
+            summ = read_json(outdir / "summary.json")
+            if not summ:
+                continue
+            meta = read_json(mp)
+            try:
+                dt = datetime.fromisoformat(meta["started_at"])
+            except Exception:
+                dt = datetime.fromtimestamp(mp.stat().st_mtime)
+            sess = meta.get("session") or SESSION_NAMES.get(meta.get("session_id"), "?")
+            drivers = summ.get("drivers") or []
+            player = meta.get("player")
+            mine = next(((i, d) for i, d in enumerate(drivers, 1)
+                         if same_driver(d.get("name"), player)), None)
+            track = meta.get("track") or "?"
+            self.sessions[stem] = {
+                "kind": "session", "path": RECORDS / f"{stem}.csv.gz", "meta": meta,
+                "outdir": outdir, "stem": stem, "summary": summ, "dt": dt, "track": track,
+                "session": sess, "cars": len(meta.get("vehicles") or []), "size": 0.0,
+                "cls": track_analysis.player_class(meta),
+                "demo": bool(meta.get("synthetic")), "player": player, "archived": True,
+                "best": fmt_lap(drivers[0].get("lap_time_s")) if drivers else "",
+                "mine": (f"{fmt_lap(mine[1].get('lap_time_s'))} "
+                         f"P{mine[1].get('position') or mine[0]}") if mine else "",
+            }
+            self.tracks.setdefault(track, {"stems": [], "track": track})["stems"].append(stem)
+        # Tor -> Klasa: sesje, w ktorych jechales dana klasa (analiza i postep osobno dla klasy)
+        self.classes = {}
+        for stem, r in self.sessions.items():
+            key = (r["track"], r["cls"] or "")
+            g = self.classes.setdefault(key, {"kind": "track", "track": key[0], "cls": key[1],
+                                              "stems": []})
+            g["stems"].append(stem)
+        for (track, cls), g in self.classes.items():
+            g["outdir"] = ANALYSIS / f"track_{track_slug(track)}__{track_slug(cls or 'unknown')}"
+            g["summary"] = read_json(g["outdir"] / "summary.json")
+            g["last"] = max(self.sessions[s]["dt"] for s in g["stems"])
+            mine = [self.sessions[s]["mine"] for s in g["stems"] if self.sessions[s]["mine"]]
+            g["mine"] = min(mine, key=lambda m: m.split()[0]) if mine else ""
+            g["best"] = min((self.sessions[s]["best"] for s in g["stems"] if self.sessions[s]["best"]),
+                            default="")
         for track, t in self.tracks.items():
             t["kind"] = "track"
             t["outdir"] = ANALYSIS / f"track_{track_slug(track)}"
@@ -2144,18 +2272,35 @@ class LmuApp:
 
     def _select(self, iid):
         parent = self.lib.parent(iid)
-        if parent:
+        while parent:
             self.lib.item(parent, open=True)
+            parent = self.lib.parent(parent)
         self.lib.selection_set(iid)
         self.lib.focus(iid)
         self.lib.see(iid)
         self._on_lib_select()
 
+    def _lib_row(self, parent, s):
+        r = self.sessions[s]
+        tags = ["demo"] if r["demo"] else (["new"] if not r["summary"] else [])
+        label = f"{r['session']} · {r['dt']:%d.%m %H:%M} · {r['cars']} cars"
+        if r["meta"].get("source") == "lmu_telemetry":
+            label = f"{r['session']} · {r['dt']:%d.%m %H:%M} · from game"
+        if r.get("archived"):
+            label += " · analysis only"
+            tags = ["demo"]
+        elif r.get("no_laps"):
+            label += " · no full lap"
+            tags = ["demo"]
+        self.lib.insert(parent, "end", iid=s, text=label, tags=tags, values=(
+            r["best"], r["mine"], "✓" if r["summary"] else ("–" if r.get("no_laps") else "•")))
+
     def _fill_library(self):
         if not hasattr(self, "lib"):
             return
         sel = self.current
-        closed = {i for i in self.lib.get_children() if not self.lib.item(i, "open")}
+        closed = {i for t in self.lib.get_children() for i in (t, *self.lib.get_children(t))
+                  if not self.lib.item(i, "open")}
         self.lib.delete(*self.lib.get_children())
         q = self._query()
         sf = self.sess_filter.get()
@@ -2177,16 +2322,20 @@ class LmuApp:
             self.lib.insert("", "end", iid=tid, text=f" {track}", tags=("track",),
                             open=tid not in closed,
                             values=(t["best"], t["mine"], "✓" if t["summary"] else ""))
+            by_cls = {}
             for s in stems:
-                r = self.sessions[s]
-                tags = ["demo"] if r["demo"] else (["new"] if not r["summary"] else [])
-                label = f"{r['session']} · {r['dt']:%d.%m %H:%M} · {r['cars']} cars"
-                if r["meta"].get("source") == "lmu_telemetry":
-                    label = f"{r['session']} · {r['dt']:%d.%m %H:%M} · from game"
-                self.lib.insert(tid, "end", iid=s, text=label, tags=tags, values=(
-                    r["best"], r["mine"], "✓" if r["summary"] else "•"))
-                shown += 1
-        missing = sum(1 for r in self.sessions.values() if not r["summary"])
+                by_cls.setdefault(self.sessions[s]["cls"] or "", []).append(s)
+            # klasy: najczesciej jezdzona na gorze
+            for cls, cstems in sorted(by_cls.items(), key=lambda kv: -len(kv[1])):
+                g = self.classes[(track, cls)]
+                cid = f"C|{track}|{cls}"
+                self.lib.insert(tid, "end", iid=cid, open=cid not in closed, tags=("cls",),
+                                text=f" {cls or 'unknown class'}   ·  {len(cstems)}",
+                                values=(g["best"], g["mine"], "✓" if g["summary"] else ""))
+                for s in cstems:
+                    self._lib_row(cid, s)
+                    shown += 1
+        missing = sum(1 for r in self.sessions.values() if self._needs_analysis(r))
         self.btn_batch.configure(text=f"Analyze new ({missing})",
                                  state="normal" if (missing and not self.busy) else "disabled")
         self._update_import_button()
@@ -2212,6 +2361,9 @@ class LmuApp:
             return None
         if iid.startswith("T|"):
             return self.tracks.get(iid[2:])
+        if iid.startswith("C|"):
+            track, _, cls = iid[2:].rpartition("|")
+            return self.classes.get((track, cls))
         return self.sessions.get(iid)
 
     # ================================================================ biblioteka: akcje
@@ -2273,9 +2425,16 @@ class LmuApp:
                 self._show_empty("No recordings yet.\n\nStart LMU, get on track (or "
                                  "play a replay) and click ● Record at the top.")
             return
+        self._tabs_for(info)
         if info["kind"] == "track":
-            self.v_title.configure(text=f"{info['track']}  ·  track analysis")
-            sub = f"Combines {plural(len(info['stems']), 'recording')} from this track: your best laps vs rivals."
+            if self._is_cls(info):
+                self.v_title.configure(text=f"{info['track']}  ·  {info['cls'] or 'unknown class'}")
+                sub = (f"{plural(len(info['stems']), 'recording')} in which you drove this class: "
+                       f"progress from the game's results + your best laps vs the fastest in the class.")
+            else:
+                self.v_title.configure(text=f"{info['track']}  ·  track analysis")
+                sub = (f"Combines {plural(len(info['stems']), 'recording')} from this track (all "
+                       f"classes): your best laps vs rivals. Pick a class below the track for progress.")
             if info["summary"]:
                 when = datetime.fromtimestamp(
                     (info["outdir"] / "summary.json").stat().st_mtime).strftime("%d.%m %H:%M")
@@ -2294,12 +2453,27 @@ class LmuApp:
                      + f"  ·  {info['size']:.1f} MB")
             self.track_opts.pack_forget()
         self._update_actions()
+        if self._is_cls(info):
+            self._auto_class(info)
+        if not info["summary"] and self._is_cls(info):
+            # klasa bez analizy telemetrii: sam postep (z wynikow gry) + przycisk analizy
+            self.view = None
+            self.v_empty.pack_forget()
+            self.vnb.pack(fill="both", expand=True)
+            self.vnb.select(self.prog_tab.f)
+            self.prog_tab.show(info)
+            return
         if not info["summary"]:
             self.view = None
             if info["kind"] == "track":
                 self._show_empty("This track has no analysis yet.\n\nSet your driver and the "
                                  "rival filter above, then click the button.",
                                  "Generate track analysis")
+            elif info.get("no_laps"):
+                self._show_empty("This recording has no full lap (out-lap and back to the pits, "
+                                 "or the session was cut short),\nso there is nothing to analyze.\n\n"
+                                 "Your times on this track are in the track row "
+                                 f"\"{info['track']}\" above.", "Analyze again")
             else:
                 self._show_empty("This recording is not analyzed yet.", "Analyze now")
             return
@@ -2320,6 +2494,8 @@ class LmuApp:
         self._refresh_charts(keep_zoom=same and not new_item)
         self._fill_braking()
         self.brief_for = None
+        if self._is_cls(info) and new_item:
+            self.vnb.select(self.prog_tab.f)
         self._on_view_tab()
 
     def _player_for(self, info):
@@ -2399,7 +2575,8 @@ class LmuApp:
             if not hasattr(a, "_base_colors"):
                 a._base_colors = dict(a.colors)
             for n in a.colors:
-                a.colors[n] = lmu_chart.style_of(self.settings, n)["color"] or a._base_colors[n]
+                a.colors[n] = (lmu_chart.style_of(self.settings, n)["color"]
+                               or a._base_colors.setdefault(n, a.colors[n]))
             self.chart.styles = {n: lmu_chart.style_of(self.settings, n) for n in a.drivers}
             tk.Label(self.legend, text="Click = hide/show · right-click = line style:", background=C_BG,
                      foreground=C_MUTED, font=(FONT, 9)).grid(row=0, column=0, padx=(0, 6))
@@ -2407,18 +2584,22 @@ class LmuApp:
                 on = n in sel
                 lab = tk.Label(self.legend, text=("■ " if on else "□ ") + short_name(n, 16),
                                background=C_CARD if on else C_BG,
-                               foreground=a.colors[n] if on else "#aeaeb2",
+                               foreground=a.colors[n] if on else lmu_theme.AXIS,
                                font=(FONT, 9, "bold" if on else "normal"), padx=6, pady=2,
                                cursor="hand2", relief="flat", borderwidth=0)
                 lab.grid(row=i // 5, column=1 + i % 5, sticky="w", padx=(0, 4), pady=1)
                 lab.bind("<Button-1>", lambda e, n=n: self._toggle_driver(n))
                 lab.bind("<Button-3>", lambda e, n=n: self._edit_style(n))
+        self._fill_extra_laps()
         focus, base = self._compare_pair()
-        names = a.drivers if a else []
-        self.focus_combo["values"] = names
-        self.base_combo["values"] = names
-        self.focus_var.set(focus or "")
-        self.base_var.set(base or "")
+        self._cmp_names = {}
+        for n in (a.drivers if a else []):
+            t = a.lap_time.get(n)
+            self._cmp_names[f"{short_name(n, 24)}   {fmt_lap(t)}" if t else short_name(n, 24)] = n
+        self.focus_combo["values"] = list(self._cmp_names)
+        self.base_combo["values"] = list(self._cmp_names)
+        self._cmp_set(self.focus_var, focus)
+        self._cmp_set(self.base_var, base)
         self.chart.set_data(a, sel, focus=focus, base=base, keep_zoom=keep_zoom)
         self.map.set_data(a, sel, base=focus,
                           delta_vs=base if self.map_delta_var.get() else None, rival=base)
@@ -2457,7 +2638,7 @@ class LmuApp:
         info = self._info()
         if not info or not self.view:
             return
-        focus, base = self.focus_var.get(), self.base_var.get()
+        focus, base = self._cmp_get(self.focus_var), self._cmp_get(self.base_var)
         if focus == base:
             others = [n for n in self.view.drivers if n != focus]
             base = others[0] if others else base
@@ -2472,11 +2653,89 @@ class LmuApp:
         self._refresh_charts(keep_zoom=True)
         self._fill_braking()
 
+    # ---- okrazenia z innych sesji tego samego toru
+    EXTRA_PH = "+ lap from another session…"
+
+    def _extra_candidates(self, info):
+        """[(etykieta listy, folder analizy, kierowca, nazwa w porownaniu, czas)]."""
+        if not info or not self.view:
+            return []
+        if info["kind"] == "session":
+            t = self.classes.get((info["track"], info.get("cls") or ""))
+        else:
+            t = info if self._is_cls(info) else self.tracks.get(info.get("track"))
+        if not t:
+            return []
+        me_name = self.player_var.get()
+        out = []
+        for stem in t["stems"]:
+            r = self.sessions.get(stem)
+            if not r or not r["summary"] or (info["kind"] == "session" and stem == info["stem"]):
+                continue
+            drivers = [d for d in r["summary"].get("drivers") or [] if d.get("lap_time_s")]
+            if not drivers:
+                continue
+            tag = {"practice": "P", "quali": "Q", "race": "R", "warmup": "W"}.get(r["session"], "S")
+            when = f"{tag} {r['dt']:%d.%m %H:%M}"
+            mine = next((d for d in drivers if same_driver(d.get("name"), r.get("player") or me_name)),
+                        None)
+            pick = [mine] if mine else []
+            if drivers[0] is not mine:
+                pick.append(drivers[0])
+            for d in pick:
+                who = "You" if d is mine else short_name(d["name"], 18)
+                label = f"{who} · {when}"
+                out.append((f"{fmt_lap(d['lap_time_s'])}   {label}", r["outdir"], d["name"], label,
+                            d["lap_time_s"]))
+        out.sort(key=lambda x: x[4])
+        return out[:60]
+
+    def _fill_extra_laps(self):
+        info = self._info()
+        cands = [c for c in self._extra_candidates(info) if c[3] not in (self.view.drivers if self.view else [])]
+        self._extra = {c[0]: c for c in cands}
+        self.extra_combo["values"] = list(self._extra) or ["(no other analyzed sessions on this track)"]
+        self.extra_var.set(self.EXTRA_PH)
+
+    def _add_extra_lap(self):
+        c = self._extra.get(self.extra_var.get())
+        info, a = self._info(), self.view
+        if not c or not a or not info:
+            self.extra_var.set(self.EXTRA_PH)
+            return
+        _, outdir, name, label, _t = c
+        try:
+            other = Analysis.load(outdir)
+        except Exception as e:
+            self.set_status(f"Could not load that session: {e}")
+            return
+        if not a.add_lap(other, name, label):
+            self.set_status("That lap has no telemetry trace in its analysis.")
+            self.extra_var.set(self.EXTRA_PH)
+            return
+        key = str(info["outdir"])
+        sel = self.view_sel.setdefault(key, [])
+        if label not in sel:
+            sel.append(label)
+        focus = self.compare.get(key, (None, None))[0] or self._compare_pair()[0]
+        self.compare[key] = (focus, label)          # porownaj z dodanym okrazeniem
+        self.set_status(f"Added {label} ({fmt_lap(_t)}) to the comparison.")
+        self._refresh_charts(keep_zoom=True)
+
     def _swap_compare(self):
         f, b = self.focus_var.get(), self.base_var.get()
         self.focus_var.set(b)
         self.base_var.set(f)
         self._on_compare()
+
+    def _cmp_get(self, var):
+        """Kierowca z listy Compare / vs (etykieta = nazwa + czas okrazenia)."""
+        v = var.get()
+        return getattr(self, "_cmp_names", {}).get(v, v)
+
+    def _cmp_set(self, var, name):
+        lab = next((k for k, n in getattr(self, "_cmp_names", {}).items() if n == name), name)
+        var.set(lab or "")
 
     def _chart_hover(self, d):
         self.map.set_hover(d)
@@ -2537,7 +2796,43 @@ class LmuApp:
         self.root.update_idletasks()
         self.chart.zoom_to(rs - 150, (max(ends) if ends else rs + 300) + 100)
 
+    def _auto_class(self, info):
+        """Analiza telemetrii klasy liczy sie sama, gdy jej brak albo doszly nowsze nagrania."""
+        key = (info["track"], info["cls"])
+        if key in self._cls_auto or self.busy or not self.player_var.get().strip():
+            return
+        f = info["outdir"] / "summary.json"
+        try:
+            fresh = info["summary"] and f.stat().st_mtime >= info["last"].timestamp()
+        except OSError:
+            fresh = False
+        if fresh:
+            return
+        self._cls_auto.add(key)
+        self.log(f"class analysis starts by itself: {info['track']} / {info['cls'] or '?'}")
+        self.generate_track_report()
+
+    @staticmethod
+    def _is_cls(info):
+        """Wiersz Tor -> Klasa (a nie tor ani sesja)."""
+        return bool(info) and info.get("kind") == "track" and "cls" in info
+
+    def _tabs_for(self, info):
+        """Progress tylko dla wiersza klasy; klasa bez analizy telemetrii = sam Progress."""
+        is_cls = self._is_cls(info)
+        only = is_cls and not info["summary"]
+        for t in self.vnb.tabs():
+            if t == str(self.prog_tab.f):
+                self.vnb.tab(t, state="normal" if is_cls else "hidden")
+            else:
+                self.vnb.tab(t, state="hidden" if only else "normal")
+
     def _on_view_tab(self):
+        if not self.vnb.select():
+            return
+        if self.vnb.select() == str(self.prog_tab.f):
+            self.prog_tab.show(self._info())
+            return
         i = self.vnb.index(self.vnb.select())
         if i == 3:
             self._load_brief()
@@ -2551,6 +2846,8 @@ class LmuApp:
             self._load_fuel()
         elif i == 8:
             self._load_coach()
+        elif i == 9:
+            self.eng.load()
 
     def _load_brief(self):
         info = self._info()
@@ -2601,7 +2898,7 @@ class LmuApp:
         is_track = info["kind"] == "track"
         has = bool(info["summary"])
         if is_track:
-            label = "Generate again" if has else "Generate track analysis"
+            label = "Generate again" if has else ("Generate class analysis" if self._is_cls(info) else "Generate track analysis")
         else:
             label = "Analyze again" if has else "Analyze"
         self.btn_analyze.configure(text=label, state="normal" if idle else "disabled")
@@ -2646,6 +2943,8 @@ class LmuApp:
         info = self._info()
         if not info or info["kind"] != "session":
             return
+        if info.get("archived"):
+            return self._open_path(info["outdir"])
         try:
             subprocess.Popen(["explorer", "/select,", str(info["path"])])
         except Exception:
@@ -2689,6 +2988,9 @@ class LmuApp:
         if self.busy or stem not in self.sessions:
             return
         info = self.sessions[stem]
+        if info.get("archived"):
+            self.set_status("The raw recording of this session was removed - only its analysis is kept.")
+            return
         info["outdir"].mkdir(parents=True, exist_ok=True)
         left = f" (queued: {len(self.batch)})" if self.batch else ""
         self._set_busy("Analyzing")
@@ -2737,6 +3039,8 @@ class LmuApp:
             try:
                 stems = lmu_gamerec.import_all(RECORDS, ANALYSIS, player,
                                                log=lambda m: self.q.put(("log", m)))
+                lmu_gamerec.backfill_setups(RECORDS, ANALYSIS, log=lambda m: self.q.put(("log", m)))
+                lmu_gamerec.backfill_chassis(RECORDS, ANALYSIS, log=lambda m: self.q.put(("log", m)))
             except Exception as e:
                 self.q.put(("log", f"import from game: {type(e).__name__}: {e}"))
                 stems = []
@@ -2750,62 +3054,273 @@ class LmuApp:
         self.set_status(f"Imported {len(stems)} game recordings." if stems else
                         "Import from game: nothing imported (details in the log).")
         if stems and self.auto_analyze_var.get():
-            self.batch = stems[1:]
-            self.analyze_session(stems[0])
+            self._start_batch(stems)
 
     def analyze_all_missing(self):
         if self.busy:
             return
-        todo = [s for s, r in sorted(self.sessions.items()) if not r["summary"]]
+        todo = [s for s, r in sorted(self.sessions.items()) if self._needs_analysis(r)]
         if not todo:
             return
         if len(todo) > 1 and not messagebox.askyesno(
                 "Analysis", f"Analyze {len(todo)} recordings without an analysis?\n"
                            "This may take a few minutes."):
             return
-        self.batch = todo[1:]
-        self.analyze_session(todo[0])
+        self._start_batch(todo)
+
+    # ---- wiele analiz naraz (kazda to osobny proces = osobny rdzen)
+    @staticmethod
+    def _needs_analysis(r):
+        return not r["summary"] and not r.get("no_laps") and not r.get("archived")
+
+    def _batch_workers(self):
+        return max(1, min(8, (os.cpu_count() or 2) - 2))
+
+    def _start_batch(self, stems):
+        stems = [s for s in stems if s in self.sessions and not self.sessions[s].get("archived")]
+        if not stems or self.busy:
+            return
+        self.batch = list(stems)
+        self.batch_running = set()
+        self.batch_stats = [0, 0]
+        self._set_busy("Analyzing")
+        self.log(f"analysis of {len(stems)} recordings, {self._batch_workers()} at a time")
+        self._batch_fill()
+
+    def _batch_fill(self):
+        while self.batch and len(self.batch_running) < self._batch_workers():
+            stem = self.batch.pop(0)
+            info = self.sessions.get(stem)
+            if not info:
+                continue
+            info["outdir"].mkdir(parents=True, exist_ok=True)
+            self.batch_running.add(stem)
+            self.log(f"analysis: {info['path'].name}")
+            cmd = [sys.executable, "-u", str(BASE / "analyze.py"), str(info["path"]),
+                   "--out", str(info["outdir"]), "--top", "8", "--cls", self._cls_arg()]
+            self._run(cmd, "batch_done", stem)
+        done, failed = self.batch_stats
+        total = done + failed + len(self.batch_running) + len(self.batch)
+        self.set_status(f"Analyzing recordings: {done + failed}/{total} done, "
+                        f"{len(self.batch_running)} running…")
+
+    def _batch_done(self, rc, tail, stem):
+        self.batch_running.discard(stem)
+        ok = rc == 0 and (ANALYSIS / stem / "summary.json").exists()
+        nolap = rc == RC_NO_LAPS
+        if not nolap:
+            self.batch_stats[0 if ok else 1] += 1
+        self.log(f"report ready: {stem}" if ok else
+                 (f"no full lap: {stem}" if nolap else f"analysis failed: {stem}"))
+        self.view_sel.pop(str(ANALYSIS / stem), None)
+        if self.batch or self.batch_running:
+            self._batch_fill()
+            return
+        done, failed = self.batch_stats
+        self._set_busy(None)
+        self.refresh_library()
+        self.set_status(f"Analysis ready: {done} recordings" + (f", {failed} failed (see log)." if failed else "."))
 
     def _analysis_done(self, rc, tail, stem):
         self._set_busy(None)
         ok = rc == 0 and (ANALYSIS / stem / "summary.json").exists()
-        self.log(f"report ready: {stem}" if ok else f"analysis failed: {stem}")
+        nolap = rc == RC_NO_LAPS
+        self.log(f"report ready: {stem}" if ok else
+                 (f"no full lap: {stem}" if nolap else f"analysis failed: {stem}"))
         self.view_sel.pop(str(ANALYSIS / stem), None)
-        if self.batch:
-            nxt = self.batch.pop(0)
-            self.refresh_library()
-            self.analyze_session(nxt)
-            return
         self.refresh_library(select=stem)
         if ok:
             self.set_status("Analysis ready.")
+        elif nolap:
+            self.set_status("This recording has no full lap - nothing to analyze.")
         else:
             self.set_status("Analysis failed.")
             self._fail("Session analysis", tail)
 
     # ================================================================ TinyPedal
     def export_tinypedal(self):
+        """Okienko: wybor kierowcy i konkretnego okrazenia, potem eksport do TinyPedal."""
         info = self._info()
-        if not info or info["kind"] != "session" or self.busy:
+        if not info or info["kind"] != "session" or self.busy or info.get("archived"):
             return
-        who = self._board_driver() or info.get("player")
-        cmd = [sys.executable, "-u", str(BASE / "to_tinypedal.py"), str(info["path"]),
-               "--out", str(TINYPEDAL)]
-        if who:
-            cmd += ["--driver", who]
+        if getattr(self, "tp_win", None) and self.tp_win.winfo_exists():
+            self.tp_win.lift()
+            return
+        path = info["path"]
+        want = self._board_driver() or info.get("player") or ""
+        self._tp_build_window(path, want)
+        laps = self._tp_cache_load(path)
+        if laps:
+            self._tp_fill(laps)
+            return
+        self._tp_msg.set("Reading laps from the recording… (first time ~1-2 min)")
+        self.set_status("TinyPedal: reading laps…")
+        cmd = [sys.executable, "-u", str(BASE / "to_tinypedal.py"), str(path), "--list"]
+
+        def worker():
+            laps, out, rc = [], [], 1
+            try:
+                p = subprocess.run(cmd, cwd=str(BASE), capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace",
+                                   env=CHILD_ENV, creationflags=NO_WINDOW)
+                rc = p.returncode
+                for line in (p.stdout + p.stderr).splitlines():
+                    out.append(line)
+                    if line.startswith("[LAP] "):
+                        f = line[6:].split("\t") + ["", "", ""]
+                        laps.append({"lap": int(f[0]), "time": float(f[1]), "best": f[2] == "1",
+                                     "driver": f[3], "cls": f[4], "vehicle": f[5]})
+            except Exception as e:
+                out.append(f"ERROR: {e}")
+            self.q.put(("tp_list", rc, laps, out[-6:], path))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    # --- cache listy okrazen (zeby kolejne otwarcie okna bylo natychmiastowe)
+    def _tp_cache_file(self, path):
+        return BASE / "cache" / "tp_laps" / (Path(path).name + ".json")
+
+    def _tp_cache_load(self, path):
+        try:
+            f = self._tp_cache_file(path)
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if data.get("mtime") == Path(path).stat().st_mtime and data.get("laps"):
+                return data["laps"]
+        except Exception:
+            pass
+        return None
+
+    def _tp_cache_save(self, path, laps):
+        try:
+            f = self._tp_cache_file(path)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"mtime": Path(path).stat().st_mtime, "laps": laps}),
+                         encoding="utf-8")
+        except Exception:
+            pass
+
+    def _tp_list_done(self, rc, laps, tail, path):
+        if rc == 0 and laps:
+            self._tp_cache_save(path, laps)
+        w = getattr(self, "tp_win", None)
+        if not w or not w.winfo_exists() or self._tp_path != path:
+            return
+        if rc != 0 or not laps:
+            self._tp_msg.set("No complete laps in this recording.")
+            self.set_status("TinyPedal: no laps.")
+            self.log("\n".join(tail))
+            return
+        self.set_status("TinyPedal: choose driver and lap.")
+        self._tp_fill(laps)
+
+    def _tp_build_window(self, path, want):
+        w = self.tp_win = tk.Toplevel(self.root)
+        w.title("Export to TinyPedal")
+        w.transient(self.root)
+        w.geometry("430x420")
+        self._tp_path, self._tp_want, self._tp_laps = path, want, []
+        self._tp_msg = tk.StringVar(value="")
+        self._tp_driver = tk.StringVar()
+        top = ttk.Frame(w)
+        top.pack(fill="x", padx=10, pady=(10, 4))
+        ttk.Label(top, text="Driver:").pack(side="left")
+        self._tp_combo = ttk.Combobox(top, textvariable=self._tp_driver, state="readonly")
+        self._tp_combo.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        self._tp_combo.bind("<<ComboboxSelected>>", lambda _e: self._tp_show_laps())
+        ttk.Label(w, textvariable=self._tp_msg).pack(anchor="w", padx=10)
+        tv = self._tp_tv = ttk.Treeview(w, columns=("lap", "time", "gap"), show="headings",
+                                        selectmode="browse")
+        for col, txt, wd in (("lap", "Lap", 60), ("time", "Time", 120), ("gap", "Gap", 90)):
+            tv.heading(col, text=txt)
+            tv.column(col, width=wd, anchor="center")
+        tv.pack(fill="both", expand=True, padx=10, pady=(4, 0))
+        btns = ttk.Frame(w)
+        btns.pack(fill="x", padx=10, pady=10)
+        ttk.Button(btns, text="Close", command=w.destroy).pack(side="right")
+        self._tp_btn = ttk.Button(btns, text="Export", command=self._tp_export, state="disabled")
+        self._tp_btn.pack(side="right", padx=(0, 6))
+        tv.bind("<Double-1>", lambda _e: self._tp_export())
+        tv.bind("<<TreeviewSelect>>", lambda _e: self._tp_btn.configure(
+            state="normal" if tv.selection() and not self.busy else "disabled"))
+        w.bind("<Return>", lambda _e: self._tp_export())
+        w.bind("<Escape>", lambda _e: w.destroy())
+
+    def _tp_fill(self, laps):
+        self._tp_laps = laps
+        best = {}
+        for l in laps:
+            if l["driver"] not in best or l["time"] < best[l["driver"]]:
+                best[l["driver"]] = l["time"]
+        order = sorted(best, key=best.get)  # najszybsi na gorze
+        self._tp_labels = {}
+        values = []
+        for i, d in enumerate(order, 1):
+            cls = next((l["cls"] for l in laps if l["driver"] == d and l["cls"]), "")
+            m, s = divmod(best[d], 60)
+            lab = f"{i}. {d}  ({int(m)}:{s:06.3f}{', ' + cls if cls else ''})"
+            self._tp_labels[lab] = d
+            values.append(lab)
+        self._tp_combo["values"] = values
+        want = (self._tp_want or "").lower()
+        pick = next((v for v in values if self._tp_labels[v].lower() == want), None) \
+            or next((v for v in values if want and want in self._tp_labels[v].lower()), None) \
+            or values[0]
+        self._tp_driver.set(pick)
+        self._tp_show_laps()
+
+    def _tp_show_laps(self):
+        tv = self._tp_tv
+        tv.delete(*tv.get_children())
+        drv = self._tp_labels.get(self._tp_driver.get())
+        mine = sorted((l for l in self._tp_laps if l["driver"] == drv), key=lambda l: l["lap"])
+        if not mine:
+            return
+        best_t = min(l["time"] for l in mine)
+        sel = None
+        for l in mine:
+            m, s = divmod(l["time"], 60)
+            iid = tv.insert("", "end", iid=str(l["lap"]), values=(
+                l["lap"], f"{int(m)}:{s:06.3f}" + (" ★" if l["time"] == best_t else ""),
+                "" if l["time"] == best_t else f"+{l['time'] - best_t:.3f}"))
+            if l["time"] == best_t:
+                sel = iid
+        veh = mine[0].get("vehicle") or ""
+        self._tp_msg.set(f"{len(mine)} complete laps  ★ = best" + (f"   |  {veh}" if veh else ""))
+        if sel:
+            tv.selection_set(sel)
+            tv.see(sel)
+
+    def _tp_export(self):
+        sel = self._tp_tv.selection()
+        drv = self._tp_labels.get(self._tp_driver.get()) if getattr(self, "_tp_labels", None) else None
+        if not sel or not drv or self.busy:
+            return
+        lap = int(sel[0])
+        path = self._tp_path
+        cmd = [sys.executable, "-u", str(BASE / "to_tinypedal.py"), str(path),
+               "--out", str(TINYPEDAL), "--driver", drv, "--lap", str(lap)]
+        self._tp_btn.configure(state="disabled")
+        self._tp_msg.set(f"Exporting lap {lap} of {drv}… (~1-2 min)")
         self._set_busy("TinyPedal export")
-        self.set_status(f"Exporting lap: {who}…")
-        self.log(f"TinyPedal: {info['path'].name} | {who}")
-        self._run(cmd, "tp_done", who)
+        self.set_status(f"Exporting lap {lap}: {drv}…")
+        self.log(f"TinyPedal: {Path(path).name} | {drv} | lap {lap}")
+        self._run(cmd, "tp_done", drv)
 
     def _tp_done(self, rc, tail, who):
         self._set_busy(None)
         ok_lines = [t for t in tail if t.startswith("[OK]")]
+        w = getattr(self, "tp_win", None)
+        if w and w.winfo_exists():
+            self._tp_msg.set("Saved: " + ok_lines[-1][5:].split("  ")[0] if rc == 0 and ok_lines
+                             else "Export failed - see the log.")
+            if self._tp_tv.selection():
+                self._tp_btn.configure(state="normal")
         if rc == 0 and ok_lines:
             self.set_status(f"Saved the lap of {who} to tinypedal_laps.")
             if messagebox.askyesno(
                     "TinyPedal", ok_lines[-1][5:] + "\n\nFile saved in tinypedal_laps/.\n"
-                    "In TinyPedal: Tools → Best Lap Manager → Import.\n\nOpen the folder?"):
+                    "In TinyPedal: Tools → Best Lap Manager → Import.\n\nOpen the folder?",
+                    parent=w if w and w.winfo_exists() else self.root):
                 self._open_path(TINYPEDAL)
         else:
             self.set_status("TinyPedal export failed.")
@@ -2828,15 +3343,23 @@ class LmuApp:
                "--track", track, "--player", player, "--filter", fkey,
                "--top", str(top), "--player-lap", str(plap), "--out", str(info["outdir"]),
                "--cls", self._cls_arg()]
+        if self._is_cls(info):
+            cmd += ["--player-class", info["cls"]]
         self.save_settings()
         self._set_busy("Analyzing track")
         self.set_status(f"Track analysis {track} ({plural(len(info['stems']), 'recording')})…")
         self.log(f"track analysis: {track} | {player} | {fkey} | lap#{plap} | top={top}")
-        self._run(cmd, "track_done", "T|" + track)
+        self.busy_iid = self.current
+        self._run(cmd, "track_done", self.current)
+        if self._is_cls(info) and self.vnb.select() == str(self.prog_tab.f):
+            self.prog_tab.show(info)
 
     def _track_done(self, rc, tail, iid):
+        self.busy_iid = None
         self._set_busy(None)
-        self.view_sel.pop(str(ANALYSIS / f"track_{track_slug(iid[2:])}"), None)
+        old = self._info(iid)
+        if old:
+            self.view_sel.pop(str(old["outdir"]), None)
         self.refresh_library(select=iid)
         info = self._info(iid)
         if rc == 0 and info and info["summary"]:
@@ -2874,8 +3397,9 @@ class LmuApp:
             return
         self.rec_started = time.time()
         self.rec_error = None
+        self.rec_off = False
         self.last_saved = None
-        self.btn_rec.configure(text="■  Stop", style="Stop.TButton")
+        self.btn_rec.configure(text="■  STOP", style="Stop.TButton")
         self.rec_timer.configure(text="0:00:00", foreground=C_REC)
         self.rec_state.configure(text="Connecting to LMU…", foreground=C_WARN)
         self.rec_hint.configure(text="Waiting for data from the game (you must be on track or in a replay).")
@@ -2910,10 +3434,17 @@ class LmuApp:
                                      foreground=C_REC)
             self.rec_hint.configure(text=f"{m['cars']} cars   ·   best {best}{who}   ·   "
                                          f"{rows} samples   ·   {m['mb']} MB")
+        elif "[REC] PLUGINS OFF" in line:
+            self.rec_off = True
+            self.rec_state.configure(text="LMU does not publish telemetry", foreground=C_ERR)
+            self.rec_hint.configure(text="Turn on Settings → Gameplay → Enable external plugins "
+                                         "in LMU and restart the game (updates can reset it).")
         elif "connected to LMU_Data" in line:
             self.rec_state.configure(text="Connected — waiting for cars", foreground=C_WARN)
             self.rec_hint.configure(text="If this takes long: get on track / start a replay "
                                          "(menus and the garage give no data).")
+        elif "waiting: telemetry empty" in line and getattr(self, "rec_off", False):
+            pass
         elif "waiting: telemetry empty" in line:
             replay = "3" in line.split("ctrl=")[1].split(",")[0] if "ctrl=" in line else False
             frozen = "ET=0.0)" in line
@@ -2952,7 +3483,7 @@ class LmuApp:
 
     def _rec_done(self, rc):
         self.rec_proc = None
-        self.btn_rec.configure(text="●  Record", style="Rec.TButton", state="normal")
+        self.btn_rec.configure(text="●  REC", style="Rec.TButton", state="normal")
         self.rec_timer.configure(foreground=C_MUTED)
         self.btn_probe.configure(state="disabled" if self.busy else "normal")
         self.log(f"recording finished (rc={rc})")
@@ -3006,16 +3537,22 @@ class LmuApp:
                     self._rec_line(item[1])
                 elif kind == "analysis_done":
                     self._analysis_done(*item[1:])
+                elif kind == "batch_done":
+                    self._batch_done(*item[1:])
                 elif kind == "track_done":
                     self._track_done(*item[1:])
                 elif kind == "tp_done":
                     self._tp_done(*item[1:])
+                elif kind == "tp_list":
+                    self._tp_list_done(*item[1:])
                 elif kind == "import_done":
                     self._import_done(item[1])
                 elif kind == "fuel_done":
                     self._fuel_done(*item[1:])
                 elif kind == "handling_done":
                     self._handling_done(*item[1:])
+                elif kind == "engineer_done":
+                    self.eng.done(*item[1:])
                 elif kind == "classes_done":
                     self._classes_done(*item[1:])
                 elif kind == "probe_done":

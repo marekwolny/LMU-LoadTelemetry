@@ -15,11 +15,11 @@ import lmu_chart
 import lmu_theme
 import track_analysis
 
-COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-GRID = "#e1e0d9"
-AXIS = "#c3c2b7"
-MUTED = "#898781"
-SURFACE = "#fcfcfb"
+COLORS = list(lmu_theme.SERIES)
+GRID = lmu_theme.GRID
+AXIS = lmu_theme.AXIS
+MUTED = lmu_theme.MUTED
+SURFACE = lmu_theme.SURFACE
 MAX_SESSIONS = len(COLORS) - 1
 
 

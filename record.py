@@ -111,6 +111,15 @@ class SessionWriter:
             pv = next((v for v in vs if v.get("driver") == self.meta["player"]), None)
         return (pv or {}).get("class") or ""
 
+    def note_player(self, v: dict) -> None:
+        """Auto gracza, ktorego nie bylo na liscie przy starcie nagrania (online)."""
+        vs = self.meta.setdefault("vehicles", [])
+        vs[:] = [x for x in vs if x.get("id") != v.get("id")]
+        vs.append({"id": v.get("id"), "driver": v.get("driver", ""), "vehicle": v.get("vehicle", ""),
+                   "class": v.get("class", ""), "is_player": True, "control": v.get("control")})
+        with open(self.meta_path, "w", encoding="utf-8") as f:
+            json.dump(self.meta, f, ensure_ascii=False, indent=2)
+
     def setup_matches(self, text: str) -> tuple[bool, str]:
         """Czy setup jest od auta, ktorym jedziesz. Online gra nie odswieza TempModFile.svm,
         wiec zostaje w nim setup z poprzedniej jazdy (np. innej klasy)."""
@@ -121,10 +130,13 @@ class SessionWriter:
             return True, veh
         norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
         tokens = {norm(t) for t in re.split(r"[\s_]+", veh)} | {norm(veh)}
-        if norm(cls) in tokens:
+        if norm(cls) in tokens or norm(cls) in norm(veh):
             return True, veh
         # odrzuc tylko, gdy setup wprost nalezy do INNEJ znanej klasy (nieznany format = zapisz)
         known = {"hypercar", "lmh", "lmdh", "lmp2", "lmp3", "gte", "lmgte", "lmgt3", "gt3"}
+        ctoks = {norm(t) for t in re.split(r"[\s_]+", cls)} | {norm(cls)}
+        if ctoks & known & tokens:
+            return True, veh
         return not (tokens & known), veh
 
     def add_setup(self, text: str, wall: float, session_et: float) -> None:
@@ -324,9 +336,13 @@ class SetupWatch:
         if not self.src or writer is None or (not force and now < self.next):
             return
         self.next = now + 2.0
+        if not writer.player_class():
+            # online gracz pojawia sie na liscie aut z opoznieniem - bez klasy nie da sie
+            # sprawdzic, czy TempModFile.svm jest od tego auta; poczekaj (ponow przy nastepnym poll)
+            return
         try:
             mt = os.path.getmtime(self.src)
-            if not force and mt == self.mtime:
+            if not force and mt == self.mtime and writer.setups:
                 return
             self.mtime = mt
             with open(self.src, encoding="utf-8", errors="ignore") as f:
@@ -559,6 +575,31 @@ def run_dump(path: str, out_dir: str, frames: int) -> int:
     return 0
 
 
+def plugins_enabled() -> bool | None:
+    """'Enable external plugins' z Settings.JSON gry (None = nie da sie odczytac)."""
+    try:
+        import lmu_setup
+        d = lmu_setup.player_dir()
+        cfg = json.loads((d / "Settings.JSON").read_text(encoding="utf-8", errors="ignore"))
+    except Exception:
+        return None
+    for sec in cfg.values():
+        if isinstance(sec, dict) and "Enable external plugins" in sec:
+            return bool(sec["Enable external plugins"])
+    return None
+
+
+def _warn_plugins_off() -> None:
+    """Bez eventow LMU nie wystawia LMU_Data (mapowanie jest puste) - zwykle plugins off."""
+    if plugins_enabled() is False:
+        print("[REC] PLUGINS OFF: 'Enable external plugins' is off in the game's Settings.JSON "
+              "(game updates can reset it). Turn on Settings > Gameplay > Enable external plugins "
+              "and restart LMU.")
+    else:
+        print("[REC] PLUGINS OFF?: the game is not publishing LMU_Data. Check Settings > Gameplay > "
+              "Enable external plugins and restart LMU.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Logs telemetry of all LMU cars")
     ap.add_argument("--out", default="records", help="output folder")
@@ -598,6 +639,8 @@ def main(argv=None) -> int:
               "(external plugins).")
         return 2
     print(f"[REC] connected to LMU_Data (events: {'yes' if shm.has_events else 'no, polling'})")
+    if not shm.has_events:
+        _warn_plugins_off()
     if args.probe_seconds > 0:
         try:
             return run_probe(shm, args.probe_seconds)
@@ -689,6 +732,8 @@ def main(argv=None) -> int:
                 writer.write(row_from_vehicle(v, sm, now))
             last_write = now
             pv = next((v for v in vs if v["slot"] == int(sm.telemetry.playerVehicleIdx)), None)
+            if pv and pv.get("class") and not writer.player_class():
+                writer.note_player(pv)
             writer.chassis.write(sm, now, pv["lap_dist"] if pv else None)
             setup_watch.poll(writer, float(sc.mCurrentET), now)
             lap_watch.poll(sm, vs)

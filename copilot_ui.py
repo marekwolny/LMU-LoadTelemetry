@@ -34,13 +34,13 @@ SIGNAL_COUNT = "countdown: beep, beep, BEEP"
 SIGNAL_KEYS = {SIGNAL_OFF: "off", SIGNAL_POINT: "point", SIGNAL_COUNT: "countdown"}
 KIND = {"exact": "on the board", "late": "after the board", "early": "before the board"}
 # categorical palette (validated for colour-blind separation): reference = slot 1
-COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-GRID = "#e1e0d9"
-AXIS = "#c3c2b7"
-MUTED = "#898781"
-INK = "#0b0b0b"
-SURFACE = "#fcfcfb"
-ME_BG = "#fff5d6"
+COLORS = list(lmu_theme.SERIES)
+GRID = lmu_theme.GRID
+AXIS = lmu_theme.AXIS
+MUTED = lmu_theme.MUTED
+INK = lmu_theme.INK
+SURFACE = lmu_theme.SURFACE
+ME_BG = lmu_theme.ME
 MAX_SESSIONS = len(COLORS) - 1
 
 
@@ -187,7 +187,7 @@ class CopilotWindow:
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._zone_selected())
 
 
-        self.out = tk.Text(w, height=3, wrap="word", font=("Consolas", 9),
+        self.out = tk.Text(w, height=3, wrap="word", font=(lmu_theme.MONO, 9),
                            background=lmu_theme.CARD, foreground=lmu_theme.TEXT,
                            relief="flat", borderwidth=0, padx=8, pady=6)
         self.out.pack(fill="x", padx=12, pady=(0, 6))

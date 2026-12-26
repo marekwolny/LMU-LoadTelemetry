@@ -15,6 +15,8 @@ import math
 import time
 import tkinter as tk
 
+import lmu_theme
+
 try:
     from PIL import Image, ImageDraw, ImageTk
     HAVE_PIL = True
@@ -307,7 +309,7 @@ class StyleEditor:
         ttk.Scale(f, from_=0.4, to=3.0, variable=self.width, length=160,
                   command=lambda v: self._apply()).grid(row=4, column=1, columnspan=2, sticky="w",
                                                         padx=(6, 0), pady=(8, 0))
-        self.prev = tk.Canvas(f, width=220, height=34, background="#fcfcfb", highlightthickness=0)
+        self.prev = tk.Canvas(f, width=220, height=34, background=lmu_theme.SURFACE, highlightthickness=0)
         self.prev.grid(row=5, column=0, columnspan=3, pady=(10, 4))
         bar = ttk.Frame(f)
         bar.grid(row=6, column=0, columnspan=3, sticky="e", pady=(6, 0))
@@ -315,7 +317,7 @@ class StyleEditor:
         ttk.Button(bar, text="Close", command=w.destroy).pack(side="left", padx=(6, 0))
         if not HAVE_PIL:
             ttk.Label(f, text="(opacity is simulated - install Pillow for real transparency)",
-                      foreground="#898781").grid(row=7, column=0, columnspan=3, sticky="w")
+                      foreground=lmu_theme.MUTED).grid(row=7, column=0, columnspan=3, sticky="w")
         self._preview()
 
     def _collect(self):
@@ -341,7 +343,7 @@ class StyleEditor:
     def _preview(self):
         aa = AACanvas(self.prev)
         aa.delete("all")
-        aa.create_line(10, 22, 210, 22, fill="#c3c2b7", width=6)      # something to see through
+        aa.create_line(10, 22, 210, 22, fill=lmu_theme.AXIS, width=6)      # something to see through
         aa.create_line(10, 10, 60, 28, 110, 10, 160, 28, 210, 12,
                        **line_kw(self.st, self.base, 2.4))
         aa.finish()
@@ -368,10 +370,10 @@ class DistChart(tk.Canvas):
     """
 
     ML, MR, MT, MB = 52, 12, 22, 40
-    GRID, AXIS, MUTED, INK = "#e1e0d9", "#c3c2b7", "#898781", "#0b0b0b"
+    GRID, AXIS, MUTED, INK = lmu_theme.GRID, lmu_theme.AXIS, lmu_theme.MUTED, lmu_theme.INK
 
     def __init__(self, master, on_hover=None, **kw):
-        kw.setdefault("background", "#fcfcfb")
+        kw.setdefault("background", lmu_theme.SURFACE)
         kw.setdefault("highlightthickness", 0)
         super().__init__(master, cursor="crosshair", **kw)
         self.on_hover = on_hover
@@ -546,7 +548,7 @@ class DistChart(tk.Canvas):
             return
         d = self._xdist(x)
         top, bottom = self._geo[0][1], self._geo[-1][2]
-        self.create_line(x, top, x, bottom, fill="#1c1c1e", tags="cursor")
+        self.create_line(x, top, x, bottom, fill=self.INK, tags="cursor")
         for p, t, b, Y in self._geo:
             for s in self.series:
                 v = s["value"](p["key"], d)
@@ -555,7 +557,7 @@ class DistChart(tk.Canvas):
                 y = Y(v)
                 if t - 2 <= y <= b + 2:
                     self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=s["color"],
-                                     outline="#fcfcfb", tags="cursor")
+                                     outline=lmu_theme.SURFACE, tags="cursor")
         if self.on_hover:
             self.on_hover(d)
 
@@ -588,7 +590,7 @@ class DistChart(tk.Canvas):
         self.delete("sel")
         top, bottom = self._geo[0][1], self._geo[-1][2]
         self.create_rectangle(min(self._drag[0], e.x), top, max(self._drag[0], e.x), bottom,
-                              fill="#2a78d6", stipple="gray25", outline="#2a78d6", tags="sel")
+                              fill=lmu_theme.ACCENT, stipple="gray25", outline=lmu_theme.ACCENT, tags="sel")
 
     def _release(self, e):
         self.delete("sel")

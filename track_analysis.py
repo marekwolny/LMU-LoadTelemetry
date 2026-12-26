@@ -32,6 +32,7 @@ from pathlib import Path
 
 import analyze
 import ai_coach
+import lmu_io
 
 BASE = Path(__file__).resolve().parent
 RECORDS = BASE / "records"
@@ -67,6 +68,14 @@ def meta_for(path: Path) -> dict:
         return {}
 
 
+def player_class(meta: dict) -> str:
+    """Klasa auta gracza w nagraniu (z listy aut w metadanych)."""
+    pl = meta.get("player")
+    v = meta.get("vehicles") or []
+    me = next((x for x in v if pl and x.get("driver") == pl), None) or         next((x for x in v if x.get("is_player")), None)
+    return (me or {}).get("class") or ""
+
+
 def track_slug(track: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", track).strip("_")[:80] or "track"
 
@@ -74,6 +83,8 @@ def track_slug(track: str) -> str:
 def recording_files(track: str):
     out = []
     for p in sorted(RECORDS.glob("*.csv.gz")):
+        if p.name.endswith(".chassis.csv.gz"):     # dane podwozia, nie nagranie sesji
+            continue
         meta = meta_for(p)
         if meta.get("track") == track:
             out.append((p, meta))
@@ -81,7 +92,7 @@ def recording_files(track: str):
             # awaryjnie sprawdz pierwszy wiersz
             try:
                 with analyze.open_csv(str(p)) as fh:
-                    rd = csv.DictReader(fh)
+                    rd = lmu_io.dict_reader(fh)
                     row = next(rd)
                 if (row.get("track") or "") == track:
                     out.append((p, meta))
@@ -146,16 +157,52 @@ def finalize(st: LapState, end_et: float, track: str, track_len: float,
     }
 
 
+def workers(n_jobs: int) -> int:
+    """Ile procesow naraz: wszystkie rdzenie poza dwoma (UI i gra), najwyzej 12."""
+    return max(1, min(n_jobs, (os.cpu_count() or 2) - 2, 12))
+
+
+def pmap(fn, jobs):
+    """fn(*job) dla kazdego zadania - rownolegle w procesach, wyniki w kolejnosci zadan."""
+    jobs = list(jobs)
+    n = workers(len(jobs))
+    if n <= 1:
+        return [fn(*j) for j in jobs]
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=n) as ex:
+        futs = [ex.submit(fn, *j) for j in jobs]
+        return [f.result() for f in futs]
+
+
 def scan_track(track: str, files):
     laps = []
     invalid = set()          # (file, car, driver, lap, start) flagged lap_invalid
-    track_len = 0.0
     game_best = {}   # (plik, kierowca) -> najlepszy czas wg gry (mBestLapTime)
+    jobs, track_len = [], 0.0
     for p, meta in files:
         track_len = float(meta.get("track_length_m") or track_len or 0)
+        jobs.append((track, p, meta, track_len))
+    for f_laps, f_invalid, f_best in pmap(_scan_file, jobs):
+        laps += f_laps
+        invalid |= f_invalid
+        for k, v in f_best.items():
+            game_best[k] = min(game_best.get(k, 1e9), v)
+    # okrazenie szybsze niz rekord kierowcy wg gry = kawalek okrazenia (przerwany wyjazd, lag)
+    laps = [l for l in laps if l["duration"] >= game_best.get((l["file"], l["driver"]), 0) - 0.3]
+    laps = [l for l in laps if (l["file"], l["car_id"], l["driver"], l["lap"],
+                                round(l["start"], 3)) not in invalid]
+    return laps, track_len
+
+
+def _scan_file(track, p, meta, track_len):
+    """Okrazenia z jednego nagrania (uruchamiane w osobnym procesie)."""
+    laps = []
+    invalid = set()
+    game_best = {}
+    if True:
         states = {}
         with analyze.open_csv(str(p)) as fh:
-            rd = csv.DictReader(fh)
+            rd = lmu_io.dict_reader(fh)
             for row in rd:
                 row_track = row.get("track") or meta.get("track") or ""
                 if row_track != track:
@@ -207,11 +254,7 @@ def scan_track(track: str, files):
             rec = finalize(st, st.last_et, track, track_len)
             if rec:
                 laps.append(rec)
-    # okrazenie szybsze niz rekord kierowcy wg gry = kawalek okrazenia (przerwany wyjazd, lag)
-    laps = [l for l in laps if l["duration"] >= game_best.get((l["file"], l["driver"]), 0) - 0.3]
-    laps = [l for l in laps if (l["file"], l["car_id"], l["driver"], l["lap"],
-                                round(l["start"], 3)) not in invalid]
-    return laps, track_len
+    return laps, invalid, game_best
 
 
 def best_per_driver(laps):
@@ -235,6 +278,11 @@ def find_player(player, names):
     for n in names:
         if low in n.lower():
             return n
+    # numer po '#' w nazwie z gry potrafi sie zmienic (np. po aktualizacji) - porownaj sama nazwe
+    base = low.split("#")[0].strip()
+    for n in names:
+        if base and n.lower().split("#")[0].strip() == base:
+            return n
     return None
 
 
@@ -254,20 +302,32 @@ def qualifies(lap, player_best, player_sectors, mode, tol):
 
 
 def collect_traces(selected, files, edges=None):
-    """Zbiera probki dla wybranych okrazen (kazde z wlasnego pliku)."""
+    """Zbiera probki dla wybranych okrazen (kazde z wlasnego pliku); pliki czytane rownolegle."""
     targets = defaultdict(set)   # file -> {(driver, car_id, start, lap)}
-    key_to_lap = {}
     for lap in selected:
         k = (lap["driver"], lap["car_id"], round(lap["start"], 3), lap["lap"])
         targets[lap["file"]].add(k)
-        key_to_lap[k] = lap
+    jobs = [(str(p), targets[str(p)], edges is not None) for p, _meta in files
+            if str(p) in targets]
     out = defaultdict(list)
-    for p, _meta in files:
-        if str(p) not in targets:
-            continue
-        want = targets[str(p)]
-        with analyze.open_csv(str(p)) as fh:
-            rd = csv.DictReader(fh)
+    for f_out, f_pos, f_neg in pmap(_traces_file, jobs):
+        for k, v in f_out.items():
+            out[k].extend(v)
+        if edges is not None:
+            for b, v in f_pos.items():
+                edges.pos[b].extend(v)
+            for b, v in f_neg.items():
+                edges.neg[b].extend(v)
+    return out
+
+
+def _traces_file(path, want, with_edges):
+    """Probki wybranych okrazen z jednego pliku (+ granice toru), w osobnym procesie."""
+    out = defaultdict(list)
+    edges = analyze.EdgeAcc() if with_edges else None
+    if True:
+        with analyze.open_csv(path) as fh:
+            rd = lmu_io.dict_reader(fh)
             for row in rd:
                 if edges is not None:
                     edges.add(row)
@@ -292,7 +352,7 @@ def collect_traces(selected, files, edges=None):
                     fnum(row.get("speed"), 0.0), fnum(row.get("x"), 0.0),
                     fnum(row.get("z"), 0.0), et, fnum(row.get("path_lateral"), 0.0),
                 ))
-    return out
+    return (dict(out), dict(edges.pos) if edges else {}, dict(edges.neg) if edges else {})
 
 
 SESSION_TAG = (("_practice", "P"), ("_quali", "Q"), ("_race", "R"), ("_warmup", "W"))
@@ -499,6 +559,8 @@ def main(argv=None) -> int:
                     help="mine = rivals from your car class only")
     ap.add_argument("--own", type=int, default=3,
                     help="how many of your laps from other sessions to add (best of each session)")
+    ap.add_argument("--player-class", default=None,
+                    help="only sessions in which you drove this class; rivals from this class only")
     ap.add_argument("--list-tracks", action="store_true")
     args = ap.parse_args(argv)
 
@@ -519,6 +581,12 @@ def main(argv=None) -> int:
     if not files:
         print(f"No recordings for track: {args.track}")
         return 2
+    if args.player_class:
+        files = [(p, m) for p, m in files if player_class(m) == args.player_class]
+        if not files:
+            print(f"No recordings at {args.track} in class {args.player_class}")
+            return 2
+        print(f"[TRACK] class {args.player_class} only")
     print(f"[TRACK] {args.track}: {len(files)} recordings")
     laps, track_len = scan_track(args.track, files)
     if not laps:
@@ -556,6 +624,8 @@ def main(argv=None) -> int:
             if v.get("driver"):
                 cmap[(str(p), v["driver"])] = v.get("class") or ""
     pcls = cmap.get((str(player_choice["file"]), player)) if args.cls == "mine" else None
+    if args.player_class:
+        pcls = args.player_class
     if pcls:
         print(f"[TRACK] rivals from class {pcls} only")
     cands = []

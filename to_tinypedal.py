@@ -122,6 +122,10 @@ def main(argv=None):
                     help="export the N fastest drivers instead of one")
     ap.add_argument("--step", type=float, default=5.0, help="distance step [m] (TinyPedal: 5)")
     ap.add_argument("--min-coverage", type=float, default=0.97)
+    ap.add_argument("--lap", type=int, default=None,
+                    help="export this lap number of the driver instead of the best one")
+    ap.add_argument("--list", action="store_true",
+                    help="list the driver's complete laps ([LAP] number<TAB>time<TAB>best) and exit")
     args = ap.parse_args(argv)
 
     paths = [p for p in expand_inputs(args.inputs) if os.path.exists(p)]
@@ -143,13 +147,32 @@ def main(argv=None):
         print("Unknown track length (no metadata).")
         return 2
 
-    _, best_by_key = valid_laps(candidates, track_len, key, args.min_coverage)
+    all_laps, best_by_key = valid_laps(candidates, track_len, key, args.min_coverage)
     best = sorted(best_by_key.values(), key=lambda c: c["duration"])
     classes = driver_classes(paths, key)
     if args.car_class:
         best = [c for c in best if classes.get(c["driver"], "").lower() == args.car_class.lower()]
 
-    if args.top > 0:
+    if args.list:
+        # wszyscy kierowcy (albo tylko --driver), zeby okno eksportu mialo pelny wybor
+        laps = [c for c in all_laps
+                if not args.driver or args.driver.lower() in c["driver"].lower()]
+        if not laps:
+            print("No complete lap found.")
+            return 2
+        for c in sorted(laps, key=lambda c: (c["driver"].lower(), c["lap"])):
+            print(f"[LAP] {c['lap']}\t{c['duration']:.3f}\t{int(c['is_best'])}\t"
+                  f"{c['driver']}\t{classes.get(c['driver'], '')}\t{c['vehicle']}")
+        return 0
+    if args.lap is not None:
+        name = args.driver or meta.get("player", "")
+        if not name:
+            print("Pass --driver (no player in metadata).")
+            return 2
+        exact = [c for c in all_laps if c["driver"] == name]  # pelna nazwa wygrywa z fragmentem
+        mine = exact or [c for c in all_laps if name.lower() in c["driver"].lower()]
+        selected = [c for c in mine if c["lap"] == args.lap][:1]
+    elif args.top > 0:
         selected = best[:args.top]
     else:
         name = args.driver or meta.get("player", "")
@@ -172,7 +195,7 @@ def main(argv=None):
         tkey = lap_key(c["driver"], c["car_id"], c["lap"], c["start"], c.get("start_fallback", False))
         lap_time = c["duration"]
         official = min_best.get(c["driver"])
-        if official and abs(official - lap_time) <= 1.5:
+        if c.get("is_best", True) and official and abs(official - lap_time) <= 1.5:
             lap_time = official  # dokladny czas z mBestLapTime
         lap_start = 0.0 if c.get("start_fallback") else c["start"]
         built = build_lap(traces.get(tkey, []), track_len, lap_start, lap_time, args.step)

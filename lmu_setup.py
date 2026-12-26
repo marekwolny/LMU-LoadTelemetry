@@ -93,7 +93,7 @@ def temp_setup_path() -> Path | None:
 
 def parse(text: str) -> dict:
     """{"vehicle": ..., "values": {"SEKCJA.Klucz": opis}, "sections": [(sekcja, [(klucz, opis)])]}"""
-    vehicle, sec, sections, values = "", "", [], {}
+    vehicle, sec, sections, values, raw = "", "", [], {}, {}
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("//"):
@@ -110,11 +110,12 @@ def parse(text: str) -> dict:
             continue
         if not sec or key == "Notes":
             continue
-        raw, _, disp = rest.partition("//")
-        disp = disp.strip() or raw.strip()
+        raw_v, _, disp = rest.partition("//")
+        disp = disp.strip() or raw_v.strip()
         values[f"{sec}.{key}"] = disp
+        raw[f"{sec}.{key}"] = raw_v.strip()
         sections[-1][1].append((key, disp))
-    return {"vehicle": vehicle, "values": values, "sections": sections}
+    return {"vehicle": vehicle, "values": values, "sections": sections, "raw": raw}
 
 
 def read(path) -> dict | None:
@@ -127,6 +128,31 @@ def read(path) -> dict | None:
 def diff(va: dict, vb: dict) -> list[str]:
     return [k for k in sorted(set(va) | set(vb)) if va.get(k) != vb.get(k)
             and not k.startswith("BASIC.")]
+
+
+# klucze, ktore nie sa ustawieniem auta (paliwo/energia zmieniaja sie z sesja, reszta to stale)
+NOT_SETUP = ("GENERAL.FuelSetting", "GENERAL.VirtualEnergySetting", "GENERAL.NumPitstopsSetting",
+             "GENERAL.Pitstop1Setting", "GENERAL.Pitstop2Setting", "GENERAL.Pitstop3Setting")
+
+
+def same_vehicle(a: str, b: str) -> bool:
+    """Setupy z garazu maja "ELMS2025 LMP2_ELMS Oreca_07", plik gry tylko "LMP2_ELMS"."""
+    if a == b:
+        return True
+    ta, tb = set((a or "").split()), set((b or "").split())
+    return bool(ta and tb) and (ta <= tb or tb <= ta)
+
+
+def diff_raw(ra: dict, rb: dict) -> list[str]:
+    """Roznice po indeksach ustawien (opis po // bywa rozny albo go nie ma, np. w IQ)."""
+    out = []
+    for k in sorted(set(ra) & set(rb)):
+        if k.startswith("BASIC.") or k in NOT_SETUP or k.endswith("CompoundSetting"):
+            continue
+        a, b = ra[k], rb[k]
+        if a != b and not (a in ("", "0") and b in ("", "0")):
+            out.append(k)
+    return out
 
 
 _lib_list: tuple = (0.0, [])
@@ -154,7 +180,8 @@ def library(max_age: float = 30.0) -> list[dict]:
             if not ps:
                 continue
             hit = _lib_cache[str(p)] = dict(path=str(p), name=p.stem, folder=p.parent.name,
-                                            mtime=mt, vehicle=ps["vehicle"], values=ps["values"])
+                                            mtime=mt, vehicle=ps["vehicle"], values=ps["values"],
+                                            raw=ps["raw"])
         out.append(hit)
     _lib_list = (time.time(), out)
     return out
@@ -164,9 +191,9 @@ def identify(parsed: dict) -> tuple[str, int, str]:
     """(nazwa najblizszego zapisanego setupu, liczba roznic, folder toru); ("", -1, "")."""
     best = ("", -1, "")
     for e in library():
-        if e["vehicle"] != parsed["vehicle"]:
+        if not same_vehicle(e["vehicle"], parsed["vehicle"]):
             continue
-        n = len(diff(parsed["values"], e["values"]))
+        n = len(diff_raw(parsed.get("raw") or {}, e.get("raw") or {}))
         if best[1] < 0 or n < best[1] or (n == best[1] and e["mtime"] > 0):
             best = (e["name"], n, e["folder"])
             if n == 0:
@@ -186,25 +213,64 @@ def track_folder(track: str) -> Path | None:
     d = player_dir()
     if not d or not (d / "Settings").is_dir():
         return None
-    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
-    t = norm(track)
-    alias = {"autdromojoscarlospace": "interlagos", "circuitdelasarthe": "lemans",
-             "sebringinternationalraceway": "sebring", "lusailinternationalcircuit": "qatar",
-             "autodromonazionalemonza": "monza", "autodromoenzoedinoferrari": "imola",
-             "fujispeedway": "fuji", "bahraininternationalcircuit": "bahrain",
-             "circuitdespafrancorchamps": "spa", "autodromointernacionaldoalgarve": "portimao"}
-    for a, f in alias.items():
-        if a in t or t in a:
-            t = f
+    t = _norm_track(track)
+    dirs = {_norm_track(f.name): f for f in (d / "Settings").iterdir() if f.is_dir()}
+    for keys, folders in TRACK_FOLDERS:
+        if any(all(part in t for part in k.split("+")) for k in keys):
+            for name in folders:
+                if _norm_track(name) in dirs:
+                    return dirs[_norm_track(name)]
+            break
+    # tor spoza tabeli: folder, ktorego nazwa w calosci wystepuje w nazwie toru (najdluzszy)
     best = None
-    for f in (d / "Settings").iterdir():
-        if not f.is_dir():
-            continue
-        n = norm(f.name)
-        if n and (n in t or t.startswith(n) or n.startswith(t[:6])):
-            if best is None or len(n) > len(norm(best.name)):
-                best = f
+    for n, f in dirs.items():
+        if len(n) >= 3 and n in t and (best is None or len(n) > len(_norm_track(best.name))):
+            best = f
     return best or (d / "Settings")
+
+
+def _norm_track(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def track_id(track: str) -> str:
+    """Staly identyfikator toru/wariantu (pierwszy folder z TRACK_FOLDERS) albo znormalizowana nazwa."""
+    t = _norm_track(track)
+    for keys, folders in TRACK_FOLDERS:
+        if any(all(part in t for part in k.split("+")) for k in keys):
+            return _norm_track(folders[0])
+    return t
+
+
+# Nazwa toru z gry (fragment po normalizacji) -> foldery UserData/player/Settings, w kolejnosci.
+# "a+b" = oba fragmenty. Kolejnosc wpisow ma znaczenie: warianty przed torem glownym, "carlospace" przed "spa".
+TRACK_FOLDERS = [
+    (("silverstonenational",), ("Silverstone_National", "Silverstone")),
+    (("silverstoneinternational",), ("Silverstone_International", "Silverstone")),
+    (("silverstone",), ("Silverstone", "Silverstonewec")),
+    (("watkinsglen+short",),
+     ("Watkinsglen Short", "Watkins Glen International")),
+    (("watkinsglen",), ("Watkins Glen International",)),
+    (("americas", "cota"), ("Circuit Of The Americas",)),
+    (("barcelona", "catalunya"), ("Circuit De Barcelona",)),
+    (("algarve", "portimao"), ("Portimao",)),
+    (("sarthe", "lemans"), ("Lemans",)),
+    (("carlospace", "interlagos", "saopaulo"), ("Interlagos",)),
+    (("sebring",), ("Sebring",)),
+    (("lusail", "qatar"), ("Qatar",)),
+    (("monza",), ("Monza",)),
+    (("enzoedino", "imola"), ("Imola",)),
+    (("fuji",), ("Fuji",)),
+    (("bahrain",), ("Bahrain",)),
+    (("francorchamps", "spa"), ("Spa",)),
+    (("paulricard", "castellet"), ("Paulricard",)),
+    (("daytona",), ("Daytonarc", "Daytona")),
+    (("indianapolis",), ("Indianapolis Road Course",)),
+    (("lagunaseca",), ("Lagunaseca",)),
+    (("longbeach",), ("Longbeach",)),
+    (("roadatlanta",), ("Road Atlanta",)),
+    (("showroom",), ("Showroom",)),
+]
 
 
 def label(key: str) -> str:
@@ -289,7 +355,7 @@ def fuel_mapping(vehicle: str) -> tuple[float, float]:
     """litry = a * indeks + b dla danego auta (z zapisanych setupow; domyslnie 1 L/krok, +5 L)."""
     pts = set()
     for e in library():
-        if e["vehicle"] != vehicle:
+        if not same_vehicle(e["vehicle"], vehicle):
             continue
         try:
             text = Path(e["path"]).read_text(encoding="utf-8", errors="ignore")

@@ -25,6 +25,8 @@ import copilot            # noqa: E402
 import lmu_chart          # noqa: E402
 import lmu_gamerec        # noqa: E402
 import lmu_io             # noqa: E402
+import lmu_setup          # noqa: E402
+import record             # noqa: E402
 import lmu_shm            # noqa: E402
 import make_demo          # noqa: E402
 import track_analysis     # noqa: E402
@@ -287,6 +289,67 @@ class GameImportRule(unittest.TestCase):
         self.assertTrue(lmu_gamerec._has_full_lap([(0.0, 0.0)], laps, (ldt, ldv)))
         self.assertFalse(lmu_gamerec._has_full_lap([(0.0, 0.0)], [(0.0, 0)], (ldt, ldv)))
         self.assertTrue(lmu_gamerec._has_full_lap([(100.0, 98.5)], [(0.0, 0)], None))
+
+
+class TrackFolders(unittest.TestCase):
+    """Nazwa toru z gry -> folder setupow w UserData/player/Settings."""
+
+    FOLDERS = ["Bahrain", "Circuit De Barcelona", "Circuit Of The Americas", "Daytonarc", "Fuji",
+               "Imola", "Indianapolis Road Course", "Interlagos", "Lagunaseca", "Lemans", "Longbeach",
+               "Monza", "Paulricard", "Portimao", "Qatar", "Road Atlanta", "Sebring", "Silverstone",
+               "Silverstone_International", "Silverstone_National", "Silverstonewec", "Spa",
+               "Watkins Glen International", "Watkinsglen Short"]
+    CASES = {
+        "Circuit de Barcelona": "Circuit De Barcelona",
+        "Circuit of the Americas": "Circuit Of The Americas",
+        "Algarve International Circuit": "Portimao",
+        "Autódromo José Carlos Pace": "Interlagos",
+        "Circuit de Spa-Francorchamps": "Spa",
+        "Paul Ricard - 1A": "Paulricard",
+        "Silverstone Grand Prix Circuit - ELMS": "Silverstone",
+        "Silverstone National Circuit": "Silverstone_National",
+        "Daytona International Speedway Road Course": "Daytonarc",
+        "Indianapolis Motor Speedway Road Course": "Indianapolis Road Course",
+        "WeatherTech Raceway Laguna Seca": "Lagunaseca",
+        "Grand Prix of Long Beach": "Longbeach",
+        "Michelin Raceway Road Atlanta": "Road Atlanta",
+        "Watkins Glen International": "Watkins Glen International",
+        "Watkins Glen International - Short": "Watkinsglen Short",
+    }
+
+    def test_folders(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            for f in self.FOLDERS:
+                (tmp / "Settings" / f).mkdir(parents=True)
+            old = lmu_setup._player_dir
+            lmu_setup._player_dir = tmp
+            try:
+                for track, want in self.CASES.items():
+                    self.assertEqual(lmu_setup.track_folder(track).name, want, track)
+            finally:
+                lmu_setup._player_dir = old
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_same_track(self):
+        self.assertFalse(lmu_gamerec._same_track("Circuit de Barcelona", "Circuit of the Americas"))
+        self.assertTrue(lmu_gamerec._same_track("Paul_Ricard_-_1A", "Paul Ricard - 1A"))
+
+
+class SetupClassCheck(unittest.TestCase):
+    """Online gra nie odswieza TempModFile.svm - setup innego auta nie moze trafic do nagrania."""
+
+    def check(self, cls, veh):
+        w = record.SessionWriter.__new__(record.SessionWriter)
+        w.meta = {"vehicles": [{"class": cls, "is_player": True}]}
+        return w.setup_matches(f'VehicleClassSetting="{veh}"\n')[0]
+
+    def test_classes(self):
+        self.assertTrue(self.check("LMP2_ELMS", "ELMS2025 LMP2_ELMS Oreca_07"))
+        self.assertTrue(self.check("LMP2_ELMS", "LMP2_ELMS"))
+        self.assertFalse(self.check("LMP2_ELMS", "GTE GTE_Corvette_C8.R WEC2023"))
+        self.assertFalse(self.check("GT3", "ELMS2025 LMP2_ELMS Oreca_07"))
 
 
 if __name__ == "__main__":

@@ -124,7 +124,7 @@ def scan_laps(paths):
         meta = meta_for(path)
         track_hint = meta.get("track", "")
         with open_csv(path) as fh:
-            rd = csv.DictReader(fh)
+            rd = lmu_io.dict_reader(fh)
             for row in rd:
                 track = row.get("track") or track_hint
                 sess = row.get("session_id") or ""
@@ -228,7 +228,7 @@ def scan_laps_by_number(paths, covered_keys):
         meta = meta_for(path)
         track_hint = meta.get("track", "")
         with open_csv(path) as fh:
-            rd = csv.DictReader(fh)
+            rd = lmu_io.dict_reader(fh)
             for row in rd:
                 track = row.get("track") or track_hint
                 sess = row.get("session_id") or ""
@@ -375,7 +375,7 @@ def collect_traces(paths, targets, key_filter, edges=None):
     out = defaultdict(list)
     for path in paths:
         with open_csv(path) as fh:
-            rd = csv.DictReader(fh)
+            rd = lmu_io.dict_reader(fh)
             for row in rd:
                 track = row.get("track") or ""
                 sess = row.get("session_id") or ""
@@ -581,7 +581,8 @@ def fix_remote_inputs(drivers, player=None):
     if not sparse:
         return 0
     good = [d for d in drivers if d not in sparse]
-    ref = next((d for d in good if player and d["name"] == player), None)
+    base = lambda n: (n or "").lower().split("#")[0].strip()
+    ref = next((d for d in good if player and base(d["name"]) == base(player)), None)
     if ref is None and good:
         ref = max(good, key=lambda d: d.get("input_rate") or 0)
     m = input_model(ref) if ref else {"coast": (1.0, 0.0010), "brake": (16.0, 0.0020),
@@ -725,6 +726,19 @@ def driver_summary(drivers, ref_name):
 
 
 # ------------------------------------------------------------------ main
+NO_LAPS = "no_laps.json"
+RC_NO_LAPS = 3
+
+
+def no_laps(outdir, reason):
+    """Nagranie bez pelnego okrazenia (wyjazd i zjazd, przerwana sesja) - to nie blad.
+    Znacznik w folderze wyniku: aplikacja pokazuje sesje jako "brak pelnego okrazenia"
+    i nie proponuje jej analizy przy kazdym "Analyze new"."""
+    with open(os.path.join(outdir, NO_LAPS), "w", encoding="utf-8") as fh:
+        json.dump({"reason": reason, "generated_at": datetime.now().isoformat(timespec="seconds")}, fh)
+    return RC_NO_LAPS
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="LMU telemetry analysis (all cars)")
     ap.add_argument("inputs", nargs="+", help=".csv.gz files or folders")
@@ -744,6 +758,10 @@ def main(argv=None):
         return 2
     top_n = max(1, min(8, args.top))
     os.makedirs(args.out, exist_ok=True)
+    try:
+        os.remove(os.path.join(args.out, NO_LAPS))      # stary znacznik z poprzedniej proby
+    except OSError:
+        pass
 
     print(f"[ANALYSIS] files: {len(paths)}")
     candidates, max_d, min_best = scan_laps(paths)
@@ -755,7 +773,7 @@ def main(argv=None):
         print(f"[ANALYSIS] fallback by lap number: +{len(fb)} laps")
     if not candidates:
         print("No laps found (no lap_start_et / lap_dist in the data).")
-        return 2
+        return no_laps(args.out, "no laps in the data")
     key = pick_session(candidates, max_d)
     track, sess = key
 
@@ -783,7 +801,7 @@ def main(argv=None):
     if not best_by_key:
         print("No complete laps after filtering (min_coverage / samples). "
               "Try: --min-coverage 0.94")
-        return 2
+        return no_laps(args.out, "no complete lap")
 
     best_sorted = sorted(best_by_key.values(), key=lambda c: c["duration"])
     cmap = {}

@@ -54,7 +54,7 @@ class BrakeAssistWindow:
         w.configure(background=lmu_theme.BG)
         w.protocol("WM_DELETE_WINDOW", self.hide)
 
-        warn = tk.Label(w, background="#fff4d6", foreground="#5c4400", anchor="w", justify="left",
+        warn = tk.Label(w, background=lmu_theme.WARN_BG, foreground=lmu_theme.WARN_FG, anchor="w", justify="left",
                         padx=12, pady=8, wraplength=960, font=(None, 9),
                         text="OFFLINE PRACTICE ONLY. The assist presses the brake for you like the "
                              "reference lap so you can feel the car in a corner. It switches itself "
@@ -153,7 +153,7 @@ class BrakeAssistWindow:
         self.view = corner_view.CornerView(w, self.app, "assist", ref_note="assist",
                                            brake_label="assist brakes here")
         self.view.pack(fill="both", expand=True, padx=12, pady=(0, 6))
-        self.out = tk.Text(w, height=5, wrap="word", font=("Consolas", 9),
+        self.out = tk.Text(w, height=5, wrap="word", font=(lmu_theme.MONO, 9),
                            background=lmu_theme.CARD, foreground=lmu_theme.TEXT,
                            relief="flat", borderwidth=0, padx=8, pady=6)
         self.out.pack(fill="x", padx=12, pady=(0, 6))
@@ -329,7 +329,7 @@ class BrakeAssistWindow:
                 j = i % len(out)
                 out[j] = max(out[j], min(1.0, (prof["b"][j] or 0.0) * k))
                 i += 1
-        line = lmu_chart.line_kw(lmu_chart.style_of(self.app.settings, "assist:out"), "#3a3a3c",
+        line = lmu_chart.line_kw(lmu_chart.style_of(self.app.settings, "assist:out"), lmu_theme.INK,
                                  2.2, (6, 3))
         view.extra = [(f"assist output ({k * 100:.0f}%)", line, {"step": st, "b": out})]
         view.redraw(keep_zoom=True)
@@ -342,8 +342,7 @@ class BrakeAssistWindow:
 
     # ------------------------------------------------------------ pedal / vJoy
     def detect_pedal(self):
-        devs = lmu_vjoy.list_devices()
-        devs = [d for d in devs if "vjoy" not in d[1].lower()]
+        devs = lmu_vjoy.list_devices(include_vjoy=False)
         if not devs:
             messagebox.showinfo("Brake pedal", "No game controller found. Connect the wheel/pedals.",
                                 parent=self.win)
@@ -356,13 +355,11 @@ class BrakeAssistWindow:
 
         def work():
             best = None
-            for i, name, _a in devs:
-                try:
-                    axis, rest, full = lmu_vjoy.detect_axis(i, 4.0 / len(devs) if len(devs) > 1 else 4.0)
-                    best = (i, name, axis, rest, full)
-                    break
-                except Exception:
-                    continue
+            try:
+                i, axis, rest, full = lmu_vjoy.detect_pedal([d[0] for d in devs], 4.0)
+                best = (i, dict((d[0], d[1]) for d in devs)[i], axis, rest, full)
+            except Exception:
+                pass
             self.q.put(("pedal", best))
 
         threading.Thread(target=work, daemon=True).start()

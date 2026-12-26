@@ -72,6 +72,24 @@ Everything lives in **one window**, and you browse results inside the app (no br
     ("name + N changes" when modified). Compare with a setup from another session or a saved
     file (differences highlighted, **differences only**). For old recordings:
     **Assign setup from file…**. On a track row: your sessions + the setup from your best lap,
+  - **Setup engineer**: your sessions with chassis data on the track, grouped by the setup of the best
+    lap. For the chosen setup: balance (front − rear tyre slip) per slow / medium / fast corners × entry /
+    mid / exit, driving style (trail braking, mid-corner throttle, TC), one-click change proposals
+    (anti-roll bars, brake bias, diff, rake, wing, TC) with the reason and whether CDA Safe→Aggressive
+    goes the same way, plus tyre / ride notes. Double-click toggles a change, “Save new setup” writes a
+    copy of the original Settings file as `ENGn <name>.svm`. The history table = before / after.
+    Online LMU zeroes tyre loads and grip, so balance comes from slip angles; online sessions get their
+    setup from LMU's built-in telemetry (Import from game).
+    Game recordings (`*_game`) are included too: LMU's file has no slip angles, so balance comes from
+    steering (wheel angle − L·lateral g/v²), calibrated on your app recordings of the same car
+    (`analysis/_steer_calib.json`; LMP2 at Sebring: r = 0.86). Note: in LMU's telemetry “G Force Long”
+    is lateral and “G Force Lat” is longitudinal; lap distance is integrated from speed from each lap
+    event.
+  - **Rain versions** (“Rain versions…” in the Setup engineer tab): from a dry setup it writes
+    `DAMP <name>.svm` (damp / drying: wing +1, TC +1, less brake pressure, brake ducts closed a bit) and
+    `WET <name>.svm` (full rain: also softer anti-roll bars, springs and rebound, higher ride height, more
+    preload, less diff power lock). Pick wet tyres in the garage; hot pressure on wets ~29.5–30.5 psi
+    (Coach Dave Academy, LMP2).
   - **Handling**: from `*.chassis.csv.gz` (your car's chassis at 100 Hz: wheel loads,
     suspension deflection, ride height, tyre slip angles, temperatures, g-forces).
     For every corner (detected from track curvature), separately for entry / mid / exit:
@@ -495,6 +513,10 @@ Notes:
 - The class must match the in-game one (`mVehicleClass`), otherwise TinyPedal will not match
   the lap to the track and class.
 - Requires TinyPedal with the `feature/best-lap-telemetry` branch (Best Lap Manager).
+
+## 10d. Stats and disk space (Stats tab)
+
+The **Stats** tab (next to **Sessions**) reads the game's result files (`UserData\Log\Results`): races, class positions, start → finish, gap of your best lap to the class best, sectors, contacts, penalties and lap records per track layout and class, with mode/class/track filters. **Disk space** shows how much telemetry takes in the app folder and the game folder; **Review & remove…** moves already imported game `.duckdb` files, game files without a complete lap and analysed raw app recordings to the Recycle Bin after a confirmation (the analysis stays; the session is listed as "analysis only").
 
 ## 11. Fair play / safety
 

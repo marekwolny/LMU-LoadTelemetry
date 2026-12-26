@@ -508,6 +508,35 @@ def parse_name(path: Path):
     return m["track"], _LETTER.get(m["s"]), utc.astimezone().replace(tzinfo=None)
 
 
+_META_CACHE: dict = {}
+
+
+def _meta_index(records: Path):
+    """Metadane nagran aplikacji (bez importow z gry), wczytane raz i trzymane w pamieci,
+    dopoki w folderze nic sie nie zmieni. Wczesniej covered_by() czytal wszystkie pliki
+    .metadata.json dla kazdego pliku gry - setki tysiecy odczytow, kilka sekund zwiechy UI."""
+    try:
+        key = (str(records), records.stat().st_mtime_ns)
+    except OSError:
+        return []
+    hit = _META_CACHE.get("idx")
+    if hit and hit[0] == key:
+        return hit[1]
+    out = []
+    for m in records.glob("*.metadata.json"):
+        try:
+            meta = json.loads(m.read_text(encoding="utf-8"))
+            st = datetime.fromisoformat(meta.get("started_at", ""))
+        except (OSError, ValueError):
+            continue
+        if meta.get("source") == "lmu_telemetry":
+            continue
+        t = (re.findall(r"[a-z0-9]+", (meta.get("track") or "").lower()) or [""])[0]
+        out.append((m, meta, st, t))
+    _META_CACHE["idx"] = (key, out)
+    return out
+
+
 def covered_by(path: Path, records: Path):
     """Nagranie aplikacji tej samej sesji, ktore pokrywa >= 90% czasu pliku gry, albo None.
     (Gdy aplikacja nagrywala krocej niz gra - np. zatrzymana wczesniej - plik gry importujemy,
@@ -521,15 +550,7 @@ def covered_by(path: Path, records: Path):
         return None
     g_len = max((g_end - start).total_seconds(), 1.0)
     first = (re.findall(r"[a-z0-9]+", (track or "").lower()) or [""])[0]
-    for m in Path(records).glob("*.metadata.json"):
-        try:
-            meta = json.loads(m.read_text(encoding="utf-8"))
-            st = datetime.fromisoformat(meta.get("started_at", ""))
-        except (OSError, ValueError):
-            continue
-        if meta.get("source") == "lmu_telemetry":
-            continue
-        t = (re.findall(r"[a-z0-9]+", (meta.get("track") or "").lower()) or [""])[0]
+    for m, meta, st, t in _meta_index(Path(records)):
         if abs((st - start).total_seconds()) <= 600 and t == first and (not sess or meta.get("session") == sess):
             csv_path = m.with_name(m.name[:-len(".metadata.json")] + ".csv.gz")
             try:
@@ -772,6 +793,10 @@ def import_file(path: Path, records: Path, analysis_dir: Path, player: str | Non
             ps = lmu_setup.parse(svm)
             md["setups"] = [{"file": fname, "session_et": None, "vehicle": ps["vehicle"],
                              "name": lmu_setup.describe(ps), "from_game": True}]
+        try:
+            md["chassis_model"] = _write_chassis(src, Path(records), Path(analysis_dir), stem, svm, cls, log)
+        except Exception as e:
+            log(f"[GAME] {stem}: no chassis estimate — {type(e).__name__}: {e}")
         (Path(records) / f"{stem}.metadata.json").write_text(
             json.dumps(md, ensure_ascii=False, indent=2), encoding="utf-8")
         log(f"[GAME] {path.name} -> {stem} ({len(rows)} samples, {len(set(r[4] for r in rows))} laps)")
@@ -790,6 +815,106 @@ def _fmt(v, nd=4):
     return v
 
 
+def attach_setup(game_path: Path, stem: str, records: Path) -> bool:
+    """Nagranie aplikacji bez setupu (online gra nie odswieza TempModFile.svm) dostaje setup
+    z pliku telemetrii gry tej samej sesji. True = dopisany."""
+    records = Path(records)
+    mpath = records / f"{stem}.metadata.json"
+    md = json.loads(mpath.read_text(encoding="utf-8"))
+    if md.get("setups"):
+        return False
+    src = Source(Path(game_path))
+    try:
+        svm = setup_svm(src.meta)
+    finally:
+        close = getattr(src, "close", None)
+        if close:
+            close()
+    if not svm:
+        return False
+    ps = lmu_setup.parse(svm)
+    fname = f"{stem}.setup1.svm"
+    (records / fname).write_text(svm, encoding="utf-8")
+    md["setups"] = [{"file": fname, "session_et": None, "vehicle": ps["vehicle"],
+                     "name": lmu_setup.describe(ps), "from_game": True}]
+    md.pop("setup_warning", None)
+    mpath.write_text(json.dumps(md, ensure_ascii=False, indent=2), encoding="utf-8")
+    return True
+
+
+def _write_chassis(src, records: Path, analysis_dir: Path, stem: str, svm, car_class, log=print) -> dict:
+    """<stem>.chassis.csv.gz z pliku gry (balans z kierownicy, kalibracja z nagran aplikacji)."""
+    import lmu_gamechassis
+    calib = lmu_gamechassis.calibrate(records, car_class, analysis_dir / "_steer_calib.json")
+    return lmu_gamechassis.export(src, records / f"{stem}.chassis.csv.gz", svm, car_class, calib, log)
+
+
+def backfill_chassis(records: Path, analysis_dir: Path, log=print, track: str | None = None) -> list[str]:
+    """Dla zaimportowanych juz sesji z gry bez danych podwozia: dopisz je z pliku gry."""
+    reg = _read_reg(Path(analysis_dir) / "_imported.json")
+    tdir = telemetry_dir()
+    done = []
+    if not tdir:
+        return done
+    for name, r in reg.items():
+        stem = r.get("stem") if isinstance(r, dict) else None
+        if not stem:
+            continue
+        records = Path(records)
+        mp = records / f"{stem}.metadata.json"
+        if not mp.exists() or (records / f"{stem}.chassis.csv.gz").exists() or not (tdir / name).exists():
+            continue
+        try:
+            md = json.loads(mp.read_text(encoding="utf-8"))
+            if track and md.get("track") != track:
+                continue
+            sets = md.get("setups") or []
+            svm = (records / sets[0]["file"]).read_text(encoding="utf-8", errors="ignore") if sets else None
+            cls = (md.get("vehicles") or [{}])[0].get("class", "")
+            src = Source(tdir / name)
+            try:
+                md["chassis_model"] = _write_chassis(src, records, Path(analysis_dir), stem, svm, cls, log)
+            finally:
+                src.close()
+            mp.write_text(json.dumps(md, ensure_ascii=False, indent=2), encoding="utf-8")
+            done.append(stem)
+        except Exception as e:
+            log(f"[GAME] {stem}: no chassis estimate — {type(e).__name__}: {e}")
+            part = records / f"{stem}.chassis.csv.gz"
+            if part.exists() and part.stat().st_size < 1000:
+                part.unlink()
+    return done
+
+
+def backfill_setups(records: Path, analysis_dir: Path, log=print, track: str | None = None) -> list[str]:
+    """Dla sesji juz oznaczonych jako pokryte przez nagranie aplikacji: dopisz brakujacy setup."""
+    reg = _read_reg(Path(analysis_dir) / "_imported.json")
+    tdir = telemetry_dir()
+    done = []
+    if not tdir:
+        return done
+    for name, r in reg.items():
+        stem = r.get("covered") if isinstance(r, dict) else None
+        if not stem or not (Path(records) / f"{stem}.metadata.json").exists():
+            continue
+        if track and parse_name(Path(name))[0] and not _same_track(parse_name(Path(name))[0], track):
+            continue
+        gp = tdir / name
+        if not gp.exists():
+            continue
+        try:
+            if attach_setup(gp, stem, Path(records)):
+                done.append(stem)
+                log(f"[GAME] {stem}: setup taken from the game file (online session)")
+        except Exception as e:
+            log(f"[GAME] {stem}: could not read the setup from the game file — {e}")
+    return done
+
+
+def _same_track(a: str, b: str) -> bool:
+    return lmu_setup.track_id(a) == lmu_setup.track_id(b)
+
+
 def import_all(records: Path, analysis_dir: Path, player: str | None, log=print) -> list[str]:
     reg_path = Path(analysis_dir) / "_imported.json"
     reg = _read_reg(reg_path)
@@ -799,6 +924,11 @@ def import_all(records: Path, analysis_dir: Path, player: str | None, log=print)
         if cov:
             # ta sama sesja jest juz nagrana aplikacja (z rywalami i podwoziem) - bez duplikatu
             log(f"[GAME] {p.name}: skipped — this session is already recorded by the app ({cov})")
+            try:
+                if attach_setup(p, cov, Path(records)):
+                    log(f"[GAME] {cov}: setup taken from the game file (online session)")
+            except Exception as e:
+                log(f"[GAME] {cov}: could not read the setup from the game file — {e}")
             reg[p.name] = {"size": p.stat().st_size, "covered": cov}
             _write_reg(reg_path, reg)
             continue
