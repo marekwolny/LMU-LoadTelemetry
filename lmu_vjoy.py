@@ -190,6 +190,15 @@ def read_raw(index):
             "U": j.dwUpos, "V": j.dwVpos}
 
 
+def read_buttons(index) -> int | None:
+    """Pressed buttons as a bit mask (bit 0 = button 1); Windows reports the first 32 here."""
+    j = _JOYINFOEX()
+    j.dwSize, j.dwFlags = ctypes.sizeof(j), 0xFF
+    if not _winmm or _winmm.joyGetPosEx(index, ctypes.byref(j)) != 0:
+        return None
+    return int(j.dwButtons)
+
+
 class Pedal:
     """One axis of a physical controller, normalized with a calibration (rest, full)."""
 

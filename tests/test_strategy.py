@@ -225,6 +225,25 @@ class LapEvents(unittest.TestCase):
         self.assertEqual((ev["lap"], ev["time"], ev["done"], ev["tank"], ev["et"]), (2, 100, 2, 75, 200))
         self.assertEqual([(r["n"], r["gap"]) for r in ev["rivals"]], [("D1", -6), ("D2", 10)])
 
+    def test_race_event_and_leader(self):
+        w, laps, out = record.RaceWatch(), record.LapWatch(), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            for n in range(1100):               # 220 s, okrazenie 100 s; drugie auto 4 s z przodu
+                et = n / 5
+                a, b = divmod(et, 100), divmod(et + 4, 100)
+                sm = self.frame(et, [(int(x) + 1, et - t, False, int(x), 100 if x else 0) for x, t in (a, b)])
+                sm.scoring.scoringInfo.mLapDist, sm.scoring.scoringInfo.mGamePhase = 5000, 5
+                for i, (_, t) in enumerate((a, b)):
+                    s = sm.scoring.vehScoringInfo[i]
+                    s.mLapDist, s.mPlace = t * 50, 2 - i
+                vs = record.vehicles_full(sm)
+                laps.poll(sm, vs)
+                w.poll(sm, vs, vs[0])
+        lines = out.getvalue().splitlines()
+        ev = json.loads([x for x in lines if x.startswith("[RACE]")][-1][7:])
+        self.assertEqual((ev["place"], ev["of"], ev["done"], ev["ahead"]["gap"]), (2, 2, 2, 4.0))
+        self.assertAlmostEqual(json.loads([x for x in lines if x.startswith("[LAP]")][-1][6:])["leader"][0], 196, delta=0.3)
+
 
 class Game(unittest.TestCase):
     ANSWERS = {"/rest/strategy/pitstop-estimate": {"damage": 0.0, "driverSwap": 0.0, "fuel": 20.0, "tires": 12.0,

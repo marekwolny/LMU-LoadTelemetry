@@ -161,9 +161,16 @@ Everything lives in **one window**, and you browse results inside the app (no br
     after each of your laps. The **voice engineer** switch reads out: lap time, gap to your
     best, how many laps your fuel/energy lasts and, in a race, stops left, when the pit window opens,
     when to box, how much to add, how much to save per lap to skip a stop, and your position in class
-    after a stop. Voice: Windows (System.Speech), an English voice
+    after a stop. Three laps before the stop it says to get ready and how much to add (with virtual energy also
+    the litres that must be in the tank, because a low fuel ratio can empty the tank first). When the fuel lasts to
+    the finish, stops and fuel are not mentioned again. Voice: Windows (System.Speech), an English voice
     if one is installed, otherwise the system default. **VR panels → Strategy panel** = a black window with
     large values from the same events, window "LMU VR Panel",
+  - **Race briefing** (Tools → Race briefing, needs a running recording): position, gaps in class, who is catching
+    whom and in how many laps, in which sectors the car ahead and behind is faster, and warnings about the top 5 of
+    other classes ("closing on P4 GT3"). Automatic from lap 3, every 1, 2, 3 or 5 laps, or with **one button on the
+    wheel**: press again within 10 seconds for the next option (everything, gaps, sectors, other classes, fuel and
+    stops). Only buttons 1 to 32 of a controller can be used,
   - **VR panels: live telemetry in the headset** (`vr_panel.py`, no recording needed, no second app).
     Four windows for OpenKneeboard: *LMU VR Dash* (shift lights, gear, speed, rpm, pedals, brake bias, TC/ABS and
     a 10 s trace with the lap you chase as dashed lines; yellow on the brake line = a wheel locks or ABS works,
@@ -444,6 +451,7 @@ If `lap_start_et` is zero (common for remote cars), the analysis detects laps fr
 | `lmu_gamerec.py` | import of LMU built-in telemetry recordings (DuckDB) with setup |
 | `lmu_coach.py` | training plan: diagnosis of corner losses and tips |
 | `lmu_engineer.py` | live race engineer: per-lap messages, Windows voice (VR) |
+| `lmu_briefing.py`, `lmu_briefing_ui.py` | race briefing: gaps, sectors, other classes; its window and the wheel button |
 | `lmu_fuel.py` | fuel / energy use per lap, stints, fuel calculator |
 | `lmu_handling.py` | handling analysis: corners from curvature, balance from tyre slip, load transfer, tyres, ride height |
 | `lmu_setup.py` | LMU setups: finding the game folder, `.svm` parser, name recognition, comparison |

@@ -35,6 +35,7 @@ import time
 from datetime import datetime, timedelta
 from operator import itemgetter
 
+import lmu_briefing
 import lmu_shm as L
 
 SESSION_NAMES = {
@@ -331,6 +332,22 @@ class WeatherWriter:
             print(f"[REC] could not save the weather: {e}")
 
 
+class RaceWatch:
+    """Zdarzenie [RACE] {json} raz na sekunde wyscigu: roznice i auta w poblizu dla briefingu."""
+
+    def __init__(self, out=None):
+        self.out = out or (lambda line: print(line, flush=True))
+        self.field = lmu_briefing.Field()
+
+    def poll(self, sm, vs, me) -> None:
+        sc = sm.scoring.scoringInfo
+        if SESSION_NAMES.get(int(sc.mSession)) != "race":
+            return
+        ev = self.field.poll(vs, me, float(sc.mCurrentET), float(sc.mLapDist), int(sc.mGamePhase))
+        if ev:
+            self.out("[RACE] " + json.dumps(ev))
+
+
 class LapWatch:
     """Zdarzenie [LAP] {json} po kazdym okrazeniu Twojego auta - dla inzyniera glosowego / panelu VR."""
 
@@ -391,6 +408,10 @@ class LapWatch:
             ev.update(time=pv["last_lap"], best=pv["best_lap"], place=pv["place"], done=pv["laps_done"])
             if ev["session"] == "race":
                 ev["rivals"] = self.rivals(pv, vs)
+                lead = next((v for v in vs if v["place"] == 1), None)
+                pace = lead and max(lead["last_lap"] or 0, lead["best_lap"] or 0)
+                if pace and pace > 0:
+                    ev["leader"] = [lead["lap_start_et"], pace]
             print("[LAP] " + json.dumps(ev, ensure_ascii=False), flush=True)
         fuel, ve = pv["fuel"], pv["virtual_energy"]
         if pv["in_pits"]:
@@ -782,7 +803,7 @@ def main(argv=None) -> int:
     next_read = next_stop = time.perf_counter()
     changed_at = time.time()
     setup_watch = SetupWatch()
-    lap_watch = LapWatch()
+    lap_watch, race_watch = LapWatch(), RaceWatch()
     t0 = time.time()
     stop_file = args.stop_file
     if stop_file and os.path.exists(stop_file):
@@ -842,7 +863,7 @@ def main(argv=None) -> int:
                 seen.clear()
                 car_sig.clear()
                 # new session: otherwise the first [LAP] uses the previous session's lap and fuel
-                lap_watch = LapWatch()
+                lap_watch, race_watch = LapWatch(), RaceWatch()
                 setup_watch.poll(writer, float(sc.mCurrentET), now, force=True)
             # scoring (mCurrentET) odswieza sie tylko ~5 Hz, telemetria do 100 Hz -
             # klatka jest nowa, jesli zmienil sie czas scoringu ALBO telemetrii
@@ -871,6 +892,7 @@ def main(argv=None) -> int:
             writer.weather.poll(sm, now)
             setup_watch.poll(writer, float(sc.mCurrentET), now)
             lap_watch.poll(sm, vs)
+            race_watch.poll(sm, vs, pv)
 
             if now - last_status >= 5.0:
                 last_status = now

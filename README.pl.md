@@ -144,9 +144,16 @@ Wszystko jest w **jednym oknie** — wyniki przeglądasz w aplikacji, bez przegl
     Twoim okrążeniu zdarzenie `[LAP]`. Przełącznik „inżynier głosowy” czyta: czas okrążenia,
     różnicę do najlepszego, na ile okrążeń starczy paliwa/energii i — w wyścigu — ile zostało postojów,
     kiedy otwiera się okno, kiedy zjechać, ile dolać, ile oszczędzać na okrążenie, żeby ominąć postój,
-    i które miejsce w klasie zajmiesz po postoju. Głos: Windows (System.Speech); polski, jeśli
+    i które miejsce w klasie zajmiesz po postoju. Trzy okrążenia przed zjazdem mówi, żeby się szykować i ile
+    dolać (przy energii także, ile litrów musi być w baku, bo przy niskim „fuel ratio” bak kończy się pierwszy).
+    Gdy paliwa wystarczy do mety, o paliwie i postojach już nie mówi. Głos: Windows (System.Speech); polski, jeśli
     zainstalowany (Ustawienia → Czas i język → Mowa → Dodaj głosy → Polski), inaczej angielski.
     „Panele VR” → „Panel strategii” = czarne okno z dużymi wartościami z tych samych zdarzeń, okno „LMU VR Panel”,
+  - **Briefing w wyścigu** (Narzędzia → Briefing w wyścigu, potrzebne trwające nagrywanie) — pozycja i różnice
+    w klasie, kto kogo dogania i za ile okrążeń, w których sektorach auto przed Tobą i za Tobą jest szybsze oraz
+    ostrzeżenia o pierwszej piątce innych klas („zbliżasz się do P4 GT3”). Sam z siebie od 3. okrążenia, co 1, 2, 3
+    albo 5 okrążeń, albo **jednym przyciskiem na kierownicy**: kolejne naciśnięcie w ciągu 10 sekund to następna opcja
+    (wszystko, różnice, sektory, inne klasy, paliwo i postoje). Działają tylko przyciski kontrolera od 1 do 32,
   - **Panele VR: telemetria na żywo w goglach** (`vr_panel.py`, bez nagrywania i bez drugiej aplikacji).
     Cztery okna dla OpenKneeboard: *LMU VR Dash* (diody zmiany biegu, bieg, prędkość, obroty, pedały, balans
     hamulców, TC/ABS i wykres 10 s z gonionym okrążeniem jako przerywane linie; żółte na linii
@@ -423,6 +430,7 @@ okrążenia po `mLapNumber` i zawinięciu `lap_dist`.
 | `lmu_gamerec.py` | import nagrań wbudowanej telemetrii LMU (DuckDB) z setupem |
 | `lmu_coach.py` | plan treningu: diagnoza strat w zakrętach i wskazówki |
 | `lmu_engineer.py` | inżynier wyścigowy na żywo: komunikaty po okrążeniu, głos Windows (VR) |
+| `lmu_briefing.py`, `lmu_briefing_ui.py` | briefing w wyścigu: różnice, sektory, inne klasy; okno i przycisk na kierownicy |
 | `lmu_fuel.py` | zużycie paliwa / energii na okrążenie, stinty, kalkulator tankowania |
 | `lmu_handling.py` | analiza prowadzenia: zakręty z krzywizny, balans z poślizgu opon, transfer masy, opony, prześwit |
 | `lmu_setup.py` | setupy LMU: odnalezienie folderu gry, parser `.svm`, rozpoznanie nazwy, porównanie |

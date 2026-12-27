@@ -14,7 +14,7 @@ from lmu_i18n_pl import PL
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ("lmu_app.py", "lmu_view.py", "lmu_laps_ui.py", "lmu_replay.py", "lmu_nav.py", "lmu_update_ui.py",
-      "lmu_strategy_ui.py", "lmu_vr_ui.py", "vr_panel.py", "copilot_ui.py", "brakeassist_ui.py", "corner_view.py", "lmu_stats_ui.py",
+      "lmu_strategy_ui.py", "lmu_vr_ui.py", "lmu_briefing_ui.py", "vr_panel.py", "copilot_ui.py", "brakeassist_ui.py", "corner_view.py", "lmu_stats_ui.py",
       "setup_engineer_ui.py", "progress_ui.py", "lmu_chart.py")
 SAME = {"LMU Telemetry", "TinyPedal", "MoTeC", "Setup", "Folder", "Ranking", "English", "Polski", "All", "HB", "vs",
         "Markdown", "JSON", "Stop", "■  Stop", "rpm", "ABS", "migr", "LMU TELEMETRY", "■  STOP", "STOP"}
