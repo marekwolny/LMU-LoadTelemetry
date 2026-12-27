@@ -37,6 +37,7 @@ import lmu_chart
 import brakeassist_ui
 import lmu_stats_ui
 import lmu_results
+import lmu_briefing_ui
 import lmu_engineer
 import lmu_fuel
 import lmu_handling
@@ -212,6 +213,7 @@ class LmuApp:
         self.settings = read_json(SETTINGS)
         RECORDS.mkdir(exist_ok=True)
         ANALYSIS.mkdir(exist_ok=True)
+        self.race_brief = lmu_briefing_ui.BriefingWindow(self)
         self._style()
         self._build()
         self._bind_keys()
@@ -248,6 +250,7 @@ class LmuApp:
             self.log(f"ERROR: {e}")
             return
         self.voice.stop()
+        self.race_brief.close()
         self.vr.stop()
         lmu_work.stop()
         self.root.destroy()
@@ -477,6 +480,7 @@ class LmuApp:
         m.add_command(label="Brake co-pilot", command=self.open_copilot)
         m.add_command(label="Brake assist", command=self.open_assist)
         m.add_command(label="VR panels", command=self.vr.open)
+        m.add_command(label="Race briefing", command=self.race_brief.open)
         m.add_separator()
         hz = tk.Menu(m, tearoff=0)
         for v in ("30", "60", "100"):
@@ -966,11 +970,29 @@ class LmuApp:
             self.voice.ensure()
         lang = self.voice.lang if self.voice_on.get() else lmu_i18n.LANG
         self.engineer.pit.update(self.strategy.pit_for(ev.get("track")))
-        msg = self.engineer.feed(ev, lang)
+        opt = self.race_brief.talk.opt
+        self.engineer.no_stops = opt["stops"] == "none"
+        msg = self.engineer.feed(ev, lang, fuel_on=False, time_on=opt["time"])
+        gaps = self.race_brief.talk.lap(ev.get("done"), self.engineer.state.get("remain"))
+        fuel = self.engineer.message(lang, True, False) if opt["fuel"] else ""
+        self._speak(" ".join(x for x in (msg, gaps, fuel) if x), lang, self.voice_on.get())
+
+    def _on_race_event(self, line):
+        try:
+            ev = json.loads(line.split("[RACE]", 1)[1])
+        except (ValueError, IndexError):
+            return
+        msg = self.race_brief.talk.feed(ev)
+        self.race_brief.seen = time.monotonic()
+        if msg:
+            self._speak(msg, self.voice.lang if self.voice_on.get() else lmu_i18n.LANG, self.voice_on.get())
+
+    def _speak(self, msg, lang, aloud):
         if lang == "pl":
             msg = ". ".join(lmu_i18n.polish(x) for x in msg.split(". "))     # kazde zdanie osobno
+            msg = re.sub(r"(?<=\d)\.(?=\d)", ",", msg)
         self.log(f"engineer: {msg}")
-        if self.voice_on.get() and msg:
+        if aloud and msg:
             self.voice.say(msg)
         self._vr_update(msg)
 
@@ -2302,6 +2324,7 @@ class LmuApp:
                 "log_visible": self.log_visible,
                 "selected": self.current,
                 "copilot": self.settings.get("copilot", {}),
+                "briefing": self.settings.get("briefing", {}),
                 "brakeassist": self.settings.get("brakeassist", {}),
                 "line_styles": self.settings.get("line_styles", {}),
                 "corner_sessions": self.settings.get("corner_sessions", {}),
@@ -3702,6 +3725,8 @@ class LmuApp:
     def _rec_line(self, line):
         if line.startswith("[LAP]"):
             return self._on_lap_event(line)
+        if line.startswith("[RACE]"):
+            return self._on_race_event(line)
         self.log(line)
         m = REC_STATUS_RE.search(line)
         if m:
@@ -3850,6 +3875,8 @@ class LmuApp:
                     self._probe_done(*item[1:])
                 elif kind == "rec_done":
                     self._rec_done(item[1])
+                elif kind == "brief":
+                    self.race_brief.event(*item[1:])
                 elif kind == "vr":
                     self.vr.event(*item[1:])
                 elif kind == "update":
@@ -3877,6 +3904,7 @@ class LmuApp:
             self.assist.close()
         self.save_settings()
         self.voice.stop()
+        self.race_brief.close()
         self.vr.stop()
         lmu_work.stop()                 # przed instalatorem aktualizacji: zaden proces nie trzyma plikow
         self.root.destroy()
