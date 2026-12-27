@@ -329,7 +329,9 @@ class Shift(unittest.TestCase):
             self.assertEqual(out[blue - 1][1], lmu_live.LEDS, rate)             # przedtem swiecila ostatnia czerwona
             self.assertEqual(sorted({o[1] for o in out[:blue]}), list(range(lmu_live.LEDS + 1)), rate)
             self.assertTrue(all(o[2] for o in out[blue:]), rate)
-            self.assertAlmostEqual(out[blue][0] + rate * lmu_live.SHIFT_LEAD, 8000, delta=rate / 50 + 1)
+            goal = 8000 * (1 - lmu_live.SHIFT_EARLY)
+            lead = min(rate * lmu_live.SHIFT_LEAD, goal * lmu_live.MAX_LEAD)
+            self.assertAlmostEqual(out[blue][0] + lead, goal, delta=rate / 50 + 1)
 
     def test_lights_do_not_flicker(self):
         steps = [o[1] + o[2] for o in self.pull(100, noise=70)]
