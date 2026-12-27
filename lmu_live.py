@@ -87,7 +87,7 @@ class ShiftLights:
         step = min(max(math.floor(x), 0), LEDS + 1)
         if step > LEDS > self.step:
             self.step = LEDS                            # ostatnia czerwona zawsze mignie przed niebieskimi
-        elif step > self.step or x < self.step - (3 if self.step > LEDS else 2):
+        elif step > self.step or x < self.step - (4.5 if self.step > LEDS else 3):
             self.step = step                            # cofa sie dopiero o kilka krokow: diody nie migocza
         return min(self.step, LEDS), self.step > LEDS and thr > SHIFT_THROTTLE
 
