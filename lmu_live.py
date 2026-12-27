@@ -19,12 +19,13 @@ G = 9.81
 TRAIL_SECONDS = 10.0
 TRAIL_STEP = 0.033
 FREEZE = 3.0                # s za linia: wynik calego okrazenia zamiast biezacej delty
-SHIFT_LEAD = 0.15           # s: o tyle diody wyprzedzaja obroty (obraz w goglach i ruch reki)
-MAX_LEAD = 0.04             # ale najwyzej o 4% obrotow zmiany: buksowanie nie zapala diod za wczesnie
+SHIFT_LEAD = 0.35           # s: od niebieskich do zmiany (obraz w goglach i reakcja); 0.15 w grze bylo za pozno
+MAX_LEAD = 0.05             # ale najwyzej o 5% obrotow zmiany: buksowanie nie zapala diod za wczesnie
+SHIFT_EARLY = 0.007         # i ok. 60 obr/min wczesniej: dolna czesc zakresu, w ktorym zmieniaja najszybsi
 LOCK, SPIN = 0.3, 0.1       # poslizg kola: blokada przy hamowaniu, buksowanie na gazie
 DENTS_FRONT, DENTS_REAR = (1, 0, 7), (3, 4, 5)    # mDentSeverity: 0 = przod, dalej w lewo dookola auta
 LEDS = 10
-LED_RANGE = 0.12            # diody zapalaja sie w ostatnich 12% obrotow przed zmiana
+LED_RANGE = 0.07            # ostatnie 7% obrotow przed zmiana; szerzej zielone swieca tuz po zmianie (krotkie przelozenia)
 RATE_SMOOTH = 0.25          # s: wygladzanie tempa obrotow (nierownosci toru kolysza nimi o ~100 obr/min)
 SHIFT_THROTTLE = 0.8        # sygnal zmiany tylko na gazie
 
@@ -79,6 +80,7 @@ class ShiftLights:
         if gear < 1 or top or target <= 0:
             self.step = 0
             return 0, False
+        target *= 1 - SHIFT_EARLY
         ahead = rpm + min(max(rate, 0.0) * SHIFT_LEAD, target * MAX_LEAD)
         # krok LEDS = ostatnia czerwona, LEDS + 1 = obroty zmiany
         x = LEDS + 1 + (ahead - target) / (target * LED_RANGE) * (LEDS + 1)
